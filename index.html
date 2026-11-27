@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d131c">
+  <title>霜境防线 · 霜牙隘口</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="battlefield.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="top-inner">
+    <div class="brand">
+      <svg class="crest" viewBox="0 0 46 54" aria-hidden="true">
+        <path fill="#182a3c" stroke="#d4b77d" stroke-width="1.8" d="m23 2 19 7-2 25c-3 7-10 13-17 18C16 47 9 41 6 34L4 9z"/>
+        <path fill="none" stroke="#71664d" d="m23 6 15 6-1 20c-2 6-8 12-14 16-6-4-12-10-14-16L8 12z"/>
+        <path fill="#b69b69" d="m9 23 12 6-4 2-7-3zm28 0-12 6 4 2 7-3zM11 30l8 3 1 4-7-4zm24 0-8 3-1 4 7-4z"/>
+        <path fill="#f1ddb3" d="m23 10 3 5-2 14h4v3h-4v6l-1 4-1-4v-6h-4v-3h4l-2-14z"/>
+      </svg>
+      <div><strong>霜境防线</strong><span>FROSTWATCH</span></div>
+    </div>
+    <nav aria-label="主导航">
+      <button id="campaign-nav" class="nav-active"><i data-icon="flag"></i>战役指挥台</button>
+      <button id="guide"><i data-icon="book"></i>作战手册</button>
+    </nav>
+    <div class="utility">
+      <button class="icon-button" id="sound" title="开启音效" aria-label="开启音效"><i data-icon="mute"></i></button>
+      <button class="icon-button" id="reset" title="重新开始战役" aria-label="重新开始战役"><i data-icon="reset"></i></button>
+    </div>
+  </div></header>
+  <main>
+    <section class="campaign-head" aria-label="战役状态">
+      <div class="location"><div class="chapter"><span></span>第一章 <b>/</b> 北境战役</div><h1>霜牙隘口</h1></div>
+      <div class="resources">
+        <div class="resource"><span class="stat-icon blue"><i data-icon="flag"></i></span><div><small>当前波次</small><strong><span id="wave">01</span><em> / 08</em></strong></div></div>
+        <div class="resource"><span class="stat-icon gold"><i data-icon="coins"></i></span><div><small>战役金币</small><strong class="gold-text" id="gold">60</strong></div></div>
+        <div class="resource"><span class="stat-icon green"><i data-icon="castle"></i></span><div><small>要塞耐久</small><strong><span id="hp">100</span><em> / 100</em></strong></div></div>
+      </div>
+    </section>
+    <div class="command-grid">
+      <section class="panel field-panel" aria-labelledby="field-title">
+        <div class="panel-head"><h2 id="field-title"><i data-icon="map"></i>前线战场</h2><span id="phase" class="phase"><b></b>备战阶段</span></div>
+        <div class="field-wrap">
+          <canvas id="battlefield" aria-label="战场视图，友军从左侧出战，敌军从右侧进攻"></canvas>
+          <div id="outcome" hidden></div>
+        </div>
+        <div class="console" id="console" aria-live="polite" aria-label="单位面板"></div>
+        <div class="field-foot"><div class="legend"><span><b></b>联盟守军</span><span><b></b>入侵敌军</span></div>
+          <button id="speed" title="切换战斗速度" aria-label="切换战斗速度，当前 1 倍"><i data-icon="fast"></i><strong>1×</strong> 战速</button>
+        </div>
+      </section>
+      <aside class="panel intel" aria-label="备战情报">
+        <div class="panel-head"><h2><i data-icon="compass"></i>作战情报</h2><span class="wave-id">WAVE <b id="wave-tag">01</b></span></div>
+        <div class="intel-body">
+          <div class="small-title"><i data-icon="spark"></i>指挥官天赋</div>
+          <div class="talent-box"><div class="rune" id="talent-icon"></div><div><h3 id="talent-name"></h3><p id="talent-desc"></p></div></div>
+          <div class="enemy-section"><div class="small-title enemy-label"><i data-icon="target"></i>敌军预告</div>
+            <div class="enemy-heading"><h3 id="enemy-name"></h3><span id="enemy-count"></span></div>
+            <p id="enemy-desc"></p>
+            <div id="enemy-roster" class="enemy-roster"></div>
+          </div>
+          <button id="primary" class="primary"></button>
+        </div>
+      </aside>
+    </div>
+    <section class="barracks panel" aria-label="部队与商店">
+      <div class="barracks-head"><div class="tabs" role="tablist" aria-label="军备">
+        <button id="units-tab" role="tab" aria-selected="true" aria-controls="unit-panel"><i data-icon="swords"></i>部队名册</button>
+        <button id="shop-tab" role="tab" aria-selected="false" aria-controls="shop-panel"><i data-icon="shop"></i>军需商店</button>
+      </div><div class="deploy-info" id="deploy-info"></div></div>
+      <div role="tabpanel" id="unit-panel" aria-labelledby="units-tab"><div class="units" id="units"></div></div>
+      <div role="tabpanel" id="shop-panel" aria-labelledby="shop-tab" hidden><div class="shop-toolbar"><span id="shop-status"></span><button class="buy" id="reroll-shop">刷新商店</button></div><div class="store" id="store"></div></div>
+    </section>
+    <div class="hint"><i data-icon="info"></i><span id="hint-text"></span></div>
+  </main>
+  <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon-button" id="close-dialog" aria-label="关闭"><i data-icon="close"></i></button></div><div id="dialog-body"></div></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="buff-tip" id="buff-tip" role="tooltip" hidden></div>
+</body>
+</html>

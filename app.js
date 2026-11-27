@@ -1,0 +1,561 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const paths = {
+    flag: '<path d="M5 21V4m0 1c5-4 9 3 15-1l-1 10c-6 4-10-3-14 0"/>',
+    book: '<path d="M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>',
+    mute: '<path d="M4 9h4l5-5v16l-5-5H4zM17 9l5 6m0-6-5 6"/>',
+    volume: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+    reset: '<path d="M4 4v6h6M4.4 10a8 8 0 1 1 1.8 8"/>',
+    coins: '<ellipse cx="9" cy="6" rx="6" ry="2.6"/><path d="M3 6v4c0 3.2 12 3.2 12 0V6M3 10v4c0 1.5 2.4 2.4 5 2.6"/><ellipse cx="15.5" cy="14" rx="5.5" ry="2.5"/><path d="M10 14v4c0 3.2 11 3.2 11 0v-4"/>',
+    castle: '<path d="M3 5h3v3h3V5h2v3h3V5h3v3h2V5h2v8l-2 1 1 6H4l1-6-2-1zM10 20v-4a2 2 0 0 1 4 0v4"/>',
+    map: '<path d="m2.5 6 6-3 7 3 6-3v15l-6 3-7-3-6 3zM8.5 3v15m7-12v15"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6z"/>',
+    spark: '<path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/>',
+    target: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
+    swords: '<path d="M3 3l4 1 11 12-2 2L4 7zM21 3l-4 1-4 5m-4 4-3 3 2 2 3-3M3 16l5 5m-2-3-3 3m18-5-5 5m2-3 3 3"/>',
+    shop: '<path d="M3 10 5 4h14l2 6M3 10c0 3 4 3 4.5 0 .5 3 4 3 4.5 0 .5 3 4 3 4.5 0 .5 3 4.5 3 4.5 0ZM5 13v7h14v-7m-9 7v-5h4v5"/>',
+    fast: '<path d="m3 6 8 6-8 6zm10 0 8 6-8 6z"/>',
+    check: '<path d="m5 12 4.4 4.4L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+    star: '<path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7L12 18l-6.2 3.4 1.2-7-5.1-5 7-1z"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v6m0-9v.1"/>',
+    close: '<path d="m6 6 12 12m0-12L6 18"/>',
+    shield: '<path d="m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="m8 12 3 3 5-6"/>',
+    heart: '<path d="M2.5 9c0-5.5 7-7 9.5-2.2C14.7 2 21.5 3.5 21.5 9c0 3.8-5.4 8.4-9.5 12C7.8 17.4 2.5 12.8 2.5 9z"/>',
+    crown: '<path d="m2 6 5.5 4.5L12 3l4.5 7.5L22 6l-2.5 11h-15zM5 21h14"/>',
+    snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3m-6 16 3-3 3 3M4 10l4-1-1-4m13 9-4 1 1 4M7 19l1-4-4-1M17 5l-1 4 4 1"/>',
+    skull: '<path d="M5 15a9 9 0 1 1 14 0l-2 1v4H7v-4z"/><path d="m10.5 15 1.5-2 1.5 2M10 20v-2m4 2v-2"/><circle cx="8.5" cy="10.5" r="1.3"/><circle cx="15.5" cy="10.5" r="1.3"/>',
+    bow: '<path d="M4 20C13 20 21 12 20 4L4 20Zm2-2 12-12m-3 0h3v3M4 20l-2 2"/>',
+    cross: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+    horse: '<path d="m8 3 1 4-5 7 4 2 4-4c2 3-5 5-4 9h12c0-6 0-12-6-16l-2-2v4z"/>',
+    bullet: '<path d="m4 15 8 6 6-9c2-3 2-6 2-9-3 1-6 2-8 5zM6 12l8 6"/>',
+    spinner: '<path d="M12 3v4m9 5h-4m-5 9v-4m-9-5h4M5.6 5.6l2.8 2.8m10 10-2.8-2.8m2.8-10-2.8 2.8m-10 10 2.8-2.8"/>',
+    move: '<path d="M5 5l7 7-7 7M13 5l7 7-7 7"/>',
+    stop: '<circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/>',
+    back: '<path d="M20 12H5m0 0 5-5m-5 5 5 5"/>',
+    anchor: '<path d="M12 7v14m0 0c-4.4 0-7-2.4-7-6m7 6c4.4 0 7-2.4 7-6M12 7a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 12 7Z"/>',
+    bless: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5v11M6.5 12h11"/>'
+  };
+  function icon(name) {
+    return '<svg aria-hidden="true" class="svg-icon" viewBox="0 0 24 24">' + (paths[name] || paths.spark) + '</svg>';
+  }
+  document.querySelectorAll("[data-icon]").forEach(el => { el.outerHTML = icon(el.dataset.icon); });
+  const roles = {
+    guard: "shield", archer: "bow", priest: "cross", mage: "snow", knight: "horse", gunner: "bullet",
+    sorceress: "spark", breaker: "shield", mortar: "bullet", paladin: "cross", archmage: "snow", mountainking: "swords",
+    champion: "crown", sister: "bless", raider: "swords", wolf: "fast", shaman: "snow", brute: "shield", warlord: "crown"
+  };
+  const techIcons = { steel: "swords", doctrine: "castle", blizzard: "snow", ration: "heart" };
+  const talentIcons = {treasury:"coins", vigor:"heart", fury:"swords"};
+  const phaseNames = {prep:"备战阶段", battle:"交战中", result:"战斗结算", won:"战役胜利", lost:"要塞失守"};
+  const teamNames = {ally:"联盟守军", enemy:"入侵敌军"};
+  const portraitArt = new Set(["guard", "archer", "priest", "mage", "knight", "gunner",
+    "sorceress", "breaker", "mortar", "paladin", "archmage", "mountainking"]);
+  const commands = [
+    { id: "move", label: "移动", key: "M", icon: "move" },
+    { id: "attack", label: "攻击", key: "A", icon: "swords" },
+    { id: "stop", label: "停止", key: "S", icon: "stop" },
+    { id: "retreat", label: "撤退", key: "R", icon: "back" }
+  ];
+  let activeTab = "units", speed = 1, audioEnabled = false, audio = null, toastTimer;
+  let mode = "select", consoleKey = "", noticeAt = 0;
+  let game = newCampaign();
+  const field = FrostBattlefield.mount($("battlefield"));
+  // 使用实际画布比例计算世界距离，窗口缩放后纵向和横向移动仍遵循同一移速。
+  new ResizeObserver(entries => {
+    const rect = entries[0].contentRect;
+    if (rect.width > 0) game.setFieldAspect(rect.height / rect.width);
+  }).observe($("battlefield"));
+  const canvas = $("battlefield");
+  function newCampaign() {
+    const campaign = FrostGame.create();
+    const rect = $("battlefield").getBoundingClientRect();
+    if (rect.width > 0) campaign.setFieldAspect(rect.height / rect.width);
+    return campaign;
+  }
+  function sound(type) {
+    if (!audioEnabled) return;
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    audio ??= new Audio();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
+    const notes = {pick:[392], buy:[520,740], start:[262,392,523], end:[392,494,587], lose:[349,277,220]};
+    (notes[type] || notes.pick).forEach((freq, i) => {
+      const osc = audio.createOscillator(), gain = audio.createGain(), time = audio.currentTime + i * 0.095;
+      osc.type = "triangle"; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001,time); gain.gain.exponentialRampToValueAtTime(0.075,time + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001,time + 0.2);
+      osc.connect(gain); gain.connect(audio.destination); osc.start(time); osc.stop(time + 0.22);
+    });
+  }
+  function toast(message) {
+    clearTimeout(toastTimer); $("toast").textContent = message; $("toast").classList.add("show");
+    toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2200);
+  }
+  // 右键空点、未选兵时最容易误触，加个节流避免刷屏。
+  function notify(message) {
+    const now = performance.now();
+    if (now - noticeAt < 1600) return;
+    noticeAt = now;
+    toast(message);
+  }
+  function portraitStyle(unit) {
+    if (portraitArt.has(unit.type)) return "background-image:url('art/" + unit.type + ".png')";
+    // 独立头像同时用于名册和选中面板；其余原有单位从旧图集裁切头像。
+    const type = (FrostBattlefield.spriteAlias || {})[unit.type] || unit.type;
+    const cell = Math.max(0, FrostBattlefield.spriteOrder.indexOf(type));
+    return "background-image:url('art/field-units.webp');background-size:600% 200%;background-position:" +
+      ((cell % 6) * 20) + "% " + (Math.floor(cell / 6) * 100) + "%";
+  }
+  // 名册里的每个单位都是独立个体，血量各自保留，所以卡片显示的是个人血量而不是兵种满血。
+  function rosterCard(unit) {
+    const def = FrostGame.definitions[unit.type];
+    const stats = game.statsOf(unit);
+    const ratio = Math.max(0, Math.min(1, unit.hp / stats.maxHp));
+    return '<button class="rm' + (def.elite ? " elite" : "") + '" data-uid="' + unit.uid + '" title="' + def.name + ' · 生命 ' + Math.round(unit.hp) + ' / ' + stats.maxHp +
+      ' · 法力 ' + Math.round(unit.mana) + ' / ' + stats.maxMana + '">' +
+      '<span class="rm-face" style="' + portraitStyle(unit) + '"></span>' +
+      '<span class="rm-copy"><b>' + def.name + '</b>' +
+        '<span class="rm-bar"><i class="' + (ratio < 0.35 ? "low" : "") + '" style="width:' + (ratio * 100) + '%"></i></span>' +
+        '<span class="rm-num">' + Math.round(unit.hp) + ' / ' + stats.maxHp + '</span>' +
+      '</span></button>';
+  }
+  function offerCard(offer) {
+    const s = game.state;
+    const affordable = s.gold >= offer.cost;
+    let iconName = "shop", title = "", meta = "", text = "";
+    if (offer.kind === "troop") {
+      const def = FrostGame.definitions[offer.type];
+      iconName = roles[offer.type] || "swords";
+      title = def.name;
+      meta = (def.elite ? "精英兵种" : "普通兵种") + " · 招募 " + offer.count + " 名";
+      text = def.role + " · 基础生命 " + def.hp + " · 攻击 " + def.attack + " · 护甲 " + (def.armor ?? 0) + " · 移动 " + def.speed + "。" + def.talent + "：" + def.description;
+    } else if (offer.kind === "tech") {
+      const tech = FrostGame.techs.find(item => item.id === offer.id);
+      const level = s.tech[offer.id] || 0;
+      iconName = techIcons[offer.id] || "swords";
+      title = tech.name;
+      meta = tech.category + " · " + level + " / " + tech.max;
+      text = tech.description;
+    } else {
+      iconName = "heart";
+      title = "战地补给";
+      meta = "补给 · 即时生效";
+      text = "全体友军回复 35% 最大生命，法力 +40。补给的代价是挤掉一件装备。";
+    }
+    const label = offer.sold ? "已售出" : !affordable ? offer.cost + " 金币 · 金币不足" :
+      offer.kind === "troop" ? "招募 · " + offer.cost + " 金币" : offer.kind === "tech" ? "升级 · " + offer.cost + " 金币" : "补给 · " + offer.cost + " 金币";
+    return '<article class="item"><header>' + icon(iconName) + '<div><small>' + meta + '</small><h3>' + title + '</h3></div></header>' +
+      '<p>' + text + '</p><button class="buy" data-offer="' + offer.index + '" ' +
+      (offer.sold || !affordable || s.phase !== "prep" ? "disabled" : "") + '>' + label + '</button></article>';
+  }
+  function drawPanel() {
+    const shop = activeTab === "shop", s = game.state;
+    $("unit-panel").hidden = shop; $("shop-panel").hidden = !shop;
+    $("units-tab").setAttribute("aria-selected",String(!shop)); $("shop-tab").setAttribute("aria-selected",String(shop));
+    $("deploy-info").innerHTML = shop ? icon("coins") + '可用金币 <strong>' + s.gold + '</strong>' :
+      '存活 <strong>' + s.roster.length + '</strong> 个单位' + (s.fallen ? '<span class="fallen">阵亡 ' + s.fallen + '</span>' : '');
+    $("hint-text").textContent = s.phase === "battle" ? "左键点选或拖拽框选单位，右键移动／攻击。战斗仍会自动进行，指令会覆盖 AI 的默认行为。" : shop ?
+      "每回合免费刷新一次，备战时可花费 10 金币刷新。精英兵种也可重复招募。" :
+      "阵亡的单位不会回来，血量和法力也不会自动回满。战前可从商店补充兵力或买补给。";
+  }
+  function actorOf(id) {
+    return game.state.actors.find(actor => actor.id === id) || null;
+  }
+  function alliedSelected() {
+    return game.state.selection.some(id => {
+      const actor = actorOf(id);
+      return actor && actor.team === "ally" && actor.hp > 0;
+    });
+  }
+  function orderLabel(actor) {
+    if (actor.order) return { move: "移动中", attack: "集火", stop: "原地待命", retreat: "撤退" }[actor.order.type] || "待命";
+    if (actor.team !== "ally") return "交战";
+    return game.state.phase === "battle" ? "自动交战" : "待命";
+  }
+  function consoleEmpty() {
+    return '<div class="console-empty"><b>' + icon("target") + '未选中单位</b>' +
+      '<span><kbd>左键</kbd> 点选 · <kbd>拖拽</kbd> 框选 · <kbd>右键</kbd> 移动／攻击</span>' +
+      '<span class="console-tip">选中后可在这里查看属性并下达指令</span></div>';
+  }
+  function consoleHTML() {
+    const s = game.state;
+    const picked = s.selection.map(actorOf).filter(Boolean);
+    if (!picked.length) return consoleEmpty();
+    const primary = picked.find(actor => actor.id === s.primary) || picked[0];
+    const unit = FrostGame.definitions[primary.type];
+    const allied = primary.team === "ally";
+    const solo = picked.length === 1;
+    const ratio = Math.max(0, Math.min(1, primary.hp / primary.maxHp));
+    const manaRatio = primary.maxMana > 0 ? Math.max(0, Math.min(1, primary.mana / primary.maxMana)) : 0;
+    const tiles = picked.map(actor => {
+      const sub = Math.max(0, Math.min(1, actor.hp / actor.maxHp));
+      const cls = ["pt"];
+      if (solo) cls.push("solo");
+      if (actor.id === primary.id) cls.push("primary");
+      if (actor.hp <= 0) cls.push("dead");
+      return '<button class="' + cls.join(" ") + '" data-actor="' + actor.id + '" title="' + actor.name +
+        ' · ' + Math.max(0, Math.round(actor.hp)) + " / " + actor.maxHp + '" style="' + portraitStyle(actor) + '">' +
+        '<b class="pt-bar" style="width:' + (sub * 100) + '%"></b></button>';
+    }).join("");
+    const attackNow = Math.round(game.attackOf(primary));
+    const armorNow = game.armorOf(primary);
+    const attackBuffed = game.attackOf(primary) > primary.attack;
+    const rows = [
+      ["攻击", attackNow, "当前单次普攻伤害，含生效中的攻击加成", attackBuffed],
+      ["护甲", armorNow, "每点护甲使每段伤害减少 1，单段至少造成 1 点伤害", armorNow > primary.armor],
+      ["攻速", unit.delay.toFixed(2) + "s", "两次攻击之间的间隔", false],
+      ["射程", unit.reach < 0.2 ? "近战" : Math.round(unit.reach * 1000),
+        unit.reach < 0.2 ? "需要贴身才能攻击" : "攻击距离，1000 相当于一个战场宽度", false],
+      ["移动", unit.speed, "移动速度，数值越高走得越快", false]
+    ];
+    rows.push(["指令", orderLabel(primary), "当前执行中的指令", false]);
+    const stats = rows.map(([label, value, tip, up]) =>
+      '<span title="' + tip + '"><i>' + label + '</i><b' + (up ? ' class="up"' : '') + '>' + value + '</b></span>').join("");
+    const buffs = primary.buffs || [];
+    const buffRow = buffs.length ? '<div class="c-buffs">' + buffs.map(buff =>
+      '<span class="buff-chip" title="' + buff.name + '：' + buff.detail + '">' + icon(buff.icon || "bless") +
+      buff.name + '<b>' + Math.ceil(buff.remaining) + 's</b></span>').join("") + '</div>' : "";
+    const buttons = commands.map(command => {
+      const locked = !allied || (s.phase !== "battle" && (command.id === "attack" || command.id === "retreat"));
+      const armed = allied && mode === command.id;
+      const hint = !allied ? "无法指挥敌方单位" : locked ? "备战阶段只能调整站位" : "";
+      return '<button class="cmd' + (armed ? " armed" : "") + '" data-cmd="' + command.id + '"' + (locked ? " disabled" : "") +
+        ' title="' + command.label + " (" + command.key + ")" + (hint ? " · " + hint : "") + '">' +
+        '<span class="cmd-key">' + command.key + '</span>' + icon(command.icon) + '<em>' + command.label + '</em></button>';
+    }).join("");
+    const passives = [
+      { icon: "spark", label: "天赋", tip: (unit.talent || "无") + "：" + (unit.description || "") },
+      { icon: allied ? "shield" : "skull", label: "兵种", tip: (unit.role || teamNames[primary.team]) + " · 生命 " + primary.maxHp + " · 攻击 " + Math.round(primary.attack) }
+    ].map(item => '<div class="cmd passive" title="' + item.tip + '">' + icon(item.icon) + '<em>' + item.label + '</em></div>').join("");
+    return '<div class="console-portraits">' + tiles + '</div>' +
+      '<div class="console-body">' +
+        '<div class="c-title"><h3>' + primary.name + '</h3>' +
+          '<span class="c-tag' + (allied ? "" : " foe") + '">' + (unit.elite ? "精英 · " : "") + (unit.role || teamNames[primary.team]) + '</span>' +
+          (solo ? "" : '<span class="c-count">已选 ' + picked.length + ' 个单位</span>') +
+        '</div>' +
+        '<div class="c-bars">' +
+          '<div class="c-hp"><b data-hp-bar class="' + (allied ? "" : "foe") + '" style="width:' + (ratio * 100) + '%"></b>' +
+            '<em data-hp-text>' + Math.max(0, Math.round(primary.hp)) + " / " + primary.maxHp + '</em></div>' +
+          (primary.maxMana > 0 ? '<div class="c-mp" title="' + (unit.skill ?
+            unit.skill.name + ' · 消耗 ' + unit.skill.cost + ' 法力 · 冷却 ' + unit.skill.cooldown + ' 秒。' + unit.description :
+            "法力：天赋触发时消耗，战斗中缓慢回复") + '"><b style="width:' + (manaRatio * 100) + '%"></b>' +
+            '<em>' + Math.round(primary.mana) + " / " + primary.maxMana + '</em></div>' : '') +
+        '</div>' +
+        '<div class="c-stats">' + stats + '</div>' + buffRow +
+      '</div>' +
+      '<div class="console-cmds">' + buttons + passives + '</div>';
+  }
+  // 每帧都会调用：只在"看得见的变化"（选中、血量档位、指令、阶段）发生时才重建 DOM。
+  function drawConsole(force) {
+    const s = game.state;
+    const total = s.selection.reduce((sum, id) => {
+      const actor = actorOf(id);
+      return sum + (actor ? Math.max(0, actor.hp / actor.maxHp) + actor.mana / 1000 : 0);
+    }, 0);
+    const primary = s.primary ? actorOf(s.primary) : null;
+    // buff 的剩余秒数也要进 key，否则增益挂上/到期时面板的攻击、防御不会刷新。
+    const buffSig = s.selection.map(id => {
+      const actor = actorOf(id);
+      return actor && actor.buffs ? actor.buffs.map(buff => buff.id + Math.ceil(buff.remaining)).join("+") : "";
+    }).join(",");
+    const key = [s.selection.join(","), s.primary || "", Math.round(total * 24), s.phase, mode,
+      primary && primary.order ? primary.order.type : "-", buffSig].join("|");
+    if (!force && key === consoleKey) return;
+    consoleKey = key;
+    $("console").innerHTML = consoleHTML();
+  }
+  function runCommand(id) {
+    if (id === "stop") {
+      if (game.commandStop()) toast("已原地待命：不再追击，只打进入射程的敌人。");
+    } else if (id === "retreat") {
+      if (game.commandRetreat()) toast("已后撤，正在脱离战线。");
+    } else if (id === "move" || id === "attack") {
+      if (!alliedSelected()) { notify("先选中己方单位再下达指令。"); return; }
+      mode = mode === id ? "select" : id;
+      toast(mode === "move" ? "点击战场指定移动目的地。" : "点击一个敌军作为集火目标。");
+    }
+    drawConsole(true);
+  }
+  function issueMove(point) {
+    const spot = field.fieldPoint(point.x, point.y);
+    if (!game.commandMove(spot.x, spot.y)) return false;
+    field.ping(spot.x, spot.y, "ally");
+    sound("pick");
+    drawConsole(true);
+    return true;
+  }
+  function issueAttack(target) {
+    if (!game.commandAttack(target.id)) return false;
+    const actor = actorOf(target.id);
+    if (actor) field.ping(actor.x, actor.y, "enemy");
+    sound("pick");
+    drawConsole(true);
+    return true;
+  }
+  function render() {
+    const s = game.state, wave = game.preview(), n = String(s.wave).padStart(2,"0");
+    $("wave").textContent = n; $("wave-tag").textContent = n; $("gold").textContent = s.gold; $("hp").textContent = s.fortHp;
+    $("phase").innerHTML = "<b></b>"+phaseNames[s.phase]; $("phase").classList.toggle("fighting",s.phase === "battle" || s.phase === "lost");
+    $("talent-icon").innerHTML = icon(talentIcons[s.talent.id]);
+    $("talent-name").textContent = s.talent.name; $("talent-desc").textContent = s.talent.description;
+    $("enemy-name").textContent = wave.name; $("enemy-desc").textContent = wave.description; $("enemy-count").textContent = wave.count+" 敌军";
+    $("enemy-roster").innerHTML = wave.enemies.map(e=>'<span class="enemy-chip">'+icon("skull")+e.name+' ×'+e.count+'</span>').join("");
+    $("units").innerHTML = s.roster.map(rosterCard).join("") || '<p class="empty-roster">名册已空。去军需商店招募部队，否则这一波无人可派。</p>';
+    $("store").innerHTML = s.offers.map(offerCard).join("");
+    $("reroll-shop").innerHTML = icon("reset") + "刷新商店 · " + FrostGame.REROLL_COST + " 金币";
+    $("reroll-shop").disabled = s.phase !== "prep" || s.gold < FrostGame.REROLL_COST;
+    $("shop-status").textContent = "第 " + s.wave + " 回合 · 累计刷新 " + s.shopRefreshes + " 次";
+    const actions = {prep:["swords",s.roster.length ? "开始战斗" : "没有可用部队"], battle:["spinner","自动交战中"],result:["flag","准备下一波"],won:["reset","再启战役"],lost:["reset","重新挑战"]};
+    $("primary").innerHTML = icon(actions[s.phase][0])+actions[s.phase][1];
+    $("primary").disabled = s.phase === "battle" || (s.phase === "prep" && !s.roster.length);
+    const result = s.result;
+    $("outcome").hidden = !result;
+    if (result) {
+      const title = s.phase === "won" ? "北境守住了" : s.phase === "lost" ? "要塞失守" : result.victory ? "敌军已击退" : "防线遭到突破";
+      $("outcome").innerHTML = icon(s.phase === "lost" ? "skull" : "shield")+'<h3>'+title+'</h3><p>击败 '+result.kills+' 敌军 · 金币 +'+result.reward+'</p>'+
+        (result.damage ? '<p>漏敌 '+result.leaks+' · 要塞耐久 −'+result.damage+'</p>' : "")+
+        '<p>存活 '+result.survivors+' 个单位 · 阵亡 '+s.fallen+'</p>';
+    }
+    field.update(s); drawPanel(); drawConsole();
+  }
+  function selectTab(tab) { activeTab = tab; drawPanel(); }
+  function openDialog(title, html) {
+    $("dialog-title").textContent = title; $("dialog-body").innerHTML = html; $("dialog").setAttribute("aria-labelledby","dialog-title"); $("dialog").showModal();
+  }
+  function restart() {
+    clearTimeout(toastTimer); $("toast").classList.remove("show"); $("toast").textContent = "";
+    game = newCampaign(); activeTab = "units"; setSpeed(1); mode = "select"; render(); drawConsole(true);
+  }
+  function setSpeed(value) {
+    speed = value; $("speed").querySelector("strong").textContent = speed+"×"; $("speed").setAttribute("aria-label","切换战斗速度，当前 "+speed+" 倍");
+  }
+  $("units").addEventListener("click",e=>{
+    const card = e.target.closest("[data-uid]");
+    if (!card) return;
+    game.setSelection([card.dataset.uid], card.dataset.uid);
+    sound("pick");
+    drawConsole(true);
+  });
+  $("store").addEventListener("click",e=>{
+    const btn = e.target.closest("[data-offer]");
+    if (!btn) return;
+    const index = Number(btn.dataset.offer);
+    const offer = game.state.offers[index];
+    if (!offer || !game.buy(index)) { notify("金币不足，或这件已经售出。"); return; }
+    const label = offer.kind === "troop" ? FrostGame.definitions[offer.type].name + " 已加入名册。" :
+      offer.kind === "tech" ? "科技已升级。" : "补给已发放。";
+    sound("buy"); render(); toast(label);
+  });
+  $("primary").addEventListener("click",()=>{
+    if (game.state.phase === "prep") { if (game.start()) sound("start"); }
+    else if (game.state.phase === "result") { game.next(); selectTab("units"); }
+    else if (["won","lost"].includes(game.state.phase)) restart();
+    render();
+  });
+  $("console").addEventListener("click",event=>{
+    const tile = event.target.closest("[data-actor]");
+    if (tile) {
+      game.setSelection([tile.dataset.actor], tile.dataset.actor);
+      sound("pick");
+      drawConsole(true);
+      return;
+    }
+    const command = event.target.closest("[data-cmd]");
+    if (command) runCommand(command.dataset.cmd);
+  });
+  $("units-tab").onclick = ()=>selectTab("units");
+  $("reroll-shop").onclick = () => {
+    if (!game.rerollShop()) return;
+    sound("buy");
+    render();
+    toast("商店已刷新，消耗 " + FrostGame.REROLL_COST + " 金币。");
+  };
+  $("shop-tab").onclick = ()=>selectTab("shop");
+  document.querySelector(".tabs").addEventListener("keydown",e=>{
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+    e.preventDefault(); selectTab(e.key === "Home" ? "units" : e.key === "End" ? "shop" : activeTab === "units" ? "shop" : "units"); $(activeTab+"-tab").focus();
+  });
+  $("campaign-nav").onclick = ()=>{ selectTab("units"); window.scrollTo({top:0,behavior:"smooth"}); };
+  $("speed").onclick = ()=>setSpeed(speed === 1 ? 2 : 1);
+  $("sound").onclick = ()=>{
+    audioEnabled = !audioEnabled; $("sound").innerHTML = icon(audioEnabled?"volume":"mute");
+    $("sound").title = audioEnabled ? "关闭音效" : "开启音效"; $("sound").setAttribute("aria-label",$("sound").title); sound("pick");
+  };
+  $("guide").onclick = ()=>openDialog("作战手册",
+    '<h3>守住霜牙隘口</h3><p>你会带着一项随机天赋、60 金币、5 名普通部队和精英兵种战争修女开始战役。守住第 8 波并保有至少 1 点要塞耐久，即可获胜。</p>'+
+    '<h3>阵亡与补给</h3><p>每个单位都是独立个体：阵亡就永久移除（包括精英兵种），战斗结束后不会复活，血量和法力也不会自动回满。想保住老兵，就得在商店里买补给，或者用牧师的法力续航。</p>'+
+    '<h3>商店与科技</h3><p>每回合进入备战时免费刷新一次，备战时可花费 10 金币再次刷新。每批固定提供 3 种随机兵种，另有最多 2 件科技或补给。普通与精英兵种均可重复招募。部队直接进名册，下一波就能上场；科技是永久增益，等级越高越贵。补给只在你有伤亡或残血时才会出现。</p>'+
+    '<h3>护甲与法力</h3><p>每次伤害先取整，再扣除目标护甲，单段至少造成 1 点伤害。法力在战斗中恢复，并在各波之间保留。精英主动技能满足目标、法力和冷却条件时自动释放。</p>'+
+    '<h3>人族精英兵种</h3>'+[...FrostGame.elites, FrostGame.champion].map(elite=>'<p class="manual-unit"><b>'+elite.name+'</b> <small>'+elite.role+' · 精英兵种</small><br>'+
+      '<span class="manual-stats">生命 '+elite.hp+' · 攻击 '+elite.attack+' · 护甲 '+(elite.armor ?? 0)+' · 攻击间隔 '+elite.delay.toFixed(2)+'s · 射程 '+Math.round(elite.reach*1000)+' · 移动 '+elite.speed+' · 法力 '+elite.maxMana+'</span><br>'+
+      elite.skill.name+'（'+elite.skill.cost+' 法力，冷却 '+elite.skill.cooldown+' 秒）· '+elite.description+'</p>').join("")+
+    '<p>战争修女每次命中额外获得法力。悬停在战场上的增益图标，可查看效果与剩余时间。</p>'+
+    '<h3>战场指挥</h3><p>左键点选单位，按住左键拖拽可框选多个单位；右键点地面让选中单位走过去，右键点敌军让它们集火。面板右侧的移动／攻击／停止／撤退也能下达同样指令，快捷键为 M／A／S／R，Esc 取消选中。移动途中单位不会还手；停止会让单位原地待命，只打进入射程的敌人，直到你下达新指令；撤退则把选中单位拉回己方半场。</p>'+
+    '<h3>兵种天赋</h3>'+FrostGame.units.map(u=>'<p class="manual-unit"><b>'+u.name+'</b> <small>'+u.role+' · '+u.cost+' 金币</small><br>'+
+      '<span class="manual-stats">生命 '+u.hp+' · 攻击 '+u.attack+' · 护甲 '+(u.armor ?? 0)+' · 攻击间隔 '+u.delay.toFixed(2)+'s · 移动 '+u.speed+' · 法力 '+u.maxMana+' · 射程 '+Math.round(u.reach*1000)+'</span><br>'+
+      u.talent+' · '+u.description+'</p>').join(""));
+  $("reset").onclick = ()=>{
+    openDialog("重新开始战役？",'<p>当前波次、名册和已购科技将清空，并重新获得一项随机天赋。</p><div class="dialog-actions"><button id="cancel-reset">继续当前战役</button><button id="confirm-reset" class="confirm">重新开始</button></div>');
+    $("cancel-reset").onclick = ()=>$("dialog").close();
+    $("confirm-reset").onclick = ()=>{ $("dialog").close(); restart(); };
+  };
+  $("close-dialog").onclick = ()=>$("dialog").close();
+  $("dialog").addEventListener("click",e=>{ if(e.target === $("dialog") && !e.target.matches(":hover")) $("dialog").close(); });
+
+  // ---- 战场输入：左键选择 / 拖拽框选，右键移动或集火 ----
+  let pointer = null, drag = null;
+  function pointOf(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+  function hoverCursor(hit) {
+    if (mode !== "select") return "crosshair";
+    if (!hit) return "default";
+    return hit.team === "ally" ? "pointer" : "crosshair";
+  }
+  // ---- buff 图标悬停提示：图标位置每帧由战场重新登记，这里只管把说明贴到鼠标旁边 ----
+  const tipEl = $("buff-tip");
+  let tipPoint = null, tipKey = "", tipW = 0, tipH = 0;
+  function paintTip(hit, point) {
+    const buff = hit.buff;
+    const key = hit.id + "|" + buff.id + "|" + Math.ceil(buff.remaining);
+    tipEl.hidden = false;
+    if (key !== tipKey) {
+      tipKey = key;
+      tipEl.innerHTML = '<b>' + buff.name + '</b><span>' + buff.detail + '</span><em>剩余 ' +
+        Math.max(0, buff.remaining).toFixed(1) + ' 秒 · 施加于 ' + hit.name + '</em>';
+      tipW = tipEl.offsetWidth;
+      tipH = tipEl.offsetHeight;
+    }
+    let x = point.cx + 14, y = point.cy - tipH - 12;
+    if (x + tipW > window.innerWidth - 8) x = point.cx - tipW - 14;
+    if (y < 8) y = point.cy + 18;
+    tipEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  }
+  function hideTip() {
+    if (tipEl.hidden) return;
+    tipEl.hidden = true;
+    tipKey = "";
+  }
+  function syncTip() {
+    if (!tipPoint) { hideTip(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const hit = field.buffAt(tipPoint.cx - rect.left, tipPoint.cy - rect.top);
+    if (!hit) { hideTip(); return; }
+    paintTip(hit, tipPoint);
+  }
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    hideTip();
+    const point = pointOf(event);
+    pointer = { x: point.x, y: point.y, id: event.pointerId, moved: false, mouse: event.pointerType !== "touch" };
+    try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* 个别浏览器不支持指针捕获 */ }
+  });
+  canvas.addEventListener("pointermove", event => {
+    const point = pointOf(event);
+    if (pointer && pointer.id === event.pointerId) {
+      if (pointer.mouse && !pointer.moved && Math.hypot(point.x - pointer.x, point.y - pointer.y) > 6) pointer.moved = true;
+      if (pointer.moved) {
+        drag = { x0: pointer.x, y0: pointer.y, x1: point.x, y1: point.y };
+        field.setDrag(drag);
+      }
+      return;
+    }
+    tipPoint = { cx: event.clientX, cy: event.clientY };
+    const buffHit = field.buffAt(point.x, point.y);
+    if (buffHit) {
+      paintTip(buffHit, tipPoint);
+      field.setHover(null);
+      canvas.style.cursor = "help";
+      return;
+    }
+    hideTip();
+    const hit = field.pick(point.x, point.y);
+    field.setHover(hit ? hit.id : null);
+    canvas.style.cursor = hoverCursor(hit);
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (event.button !== 0 || !pointer) return;
+    const point = pointOf(event);
+    const box = pointer.moved ? drag : null;
+    pointer = null;
+    drag = null;
+    field.setDrag(null);
+    if (mode === "move") {
+      mode = "select";
+      issueMove(point);
+      drawConsole(true);
+      return;
+    }
+    if (mode === "attack") {
+      mode = "select";
+      const hit = field.pick(point.x, point.y);
+      if (hit && hit.team === "enemy") issueAttack(hit);
+      else notify("请选择一个敌方单位作为集火目标。");
+      drawConsole(true);
+      return;
+    }
+    if (box) {
+      const ids = field.pickBox(box);
+      if (ids.length) { game.setSelection(ids); sound("pick"); }
+      else game.clearSelection();
+      drawConsole(true);
+      return;
+    }
+    const hit = field.pick(point.x, point.y);
+    if (!hit) {
+      if (!event.shiftKey) game.clearSelection();
+    } else if (event.shiftKey) {
+      game.toggleSelection(hit.id);
+      sound("pick");
+    } else {
+      game.setSelection([hit.id], hit.id);
+      sound("pick");
+    }
+    drawConsole(true);
+  });
+  canvas.addEventListener("pointerleave", () => {
+    tipPoint = null;
+    hideTip();
+    if (!pointer) { field.setHover(null); canvas.style.cursor = mode === "select" ? "default" : "crosshair"; }
+  });
+  canvas.addEventListener("contextmenu", event => {
+    event.preventDefault();
+    // 右键始终执行智能指令，同时退出快捷键进入的瞄准模式。
+    mode = "select";
+    drawConsole(true);
+    if (!alliedSelected()) { notify("先选中己方单位再下达指令。"); return; }
+    const point = pointOf(event);
+    const hit = field.pick(point.x, point.y);
+    if (hit && hit.team === "enemy") issueAttack(hit);
+    else issueMove(point);
+  });
+  window.addEventListener("keydown", event => {
+    if ($("dialog").open || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select")) return;
+    const key = event.key.toLowerCase();
+    if (key === "escape") {
+      mode = "select"; game.clearSelection(); drawConsole(true);
+      return;
+    }
+    if (!["m", "a", "s", "r"].includes(key) || !alliedSelected()) return;
+    event.preventDefault();
+    runCommand({ m: "move", a: "attack", s: "stop", r: "retreat" }[key]);
+  });
+
+  let previous = 0;
+  function frame(time) {
+    if (game.state.phase === "battle" && !$("dialog").open && !document.hidden) {
+      game.tick(Math.min((time-previous)/1000,0.12)*speed);
+      if (game.state.phase !== "battle") { sound(game.state.phase === "lost" ? "lose" : "end"); render(); }
+      else { field.update(game.state); drawConsole(); }
+    }
+    if (tipPoint) syncTip();
+    previous = time; requestAnimationFrame(frame);
+  }
+  render();
+  requestAnimationFrame(frame);
+  // 只读快照，方便在控制台核对战场状态（不参与游戏逻辑）。
+  window.frostwatch = { get state() { return game.state; }, get field() { return field; } };
+})();

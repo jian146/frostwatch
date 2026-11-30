@@ -34,7 +34,11 @@
     stop: '<circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/>',
     back: '<path d="M20 12H5m0 0 5-5m-5 5 5 5"/>',
     anchor: '<path d="M12 7v14m0 0c-4.4 0-7-2.4-7-6m7 6c4.4 0 7-2.4 7-6M12 7a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 12 7Z"/>',
-    bless: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5v11M6.5 12h11"/>'
+    bless: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5v11M6.5 12h11"/>',
+    flame: '<path d="M12 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-2 1-3.4 2-4.6.4 1.6 1 2.4 2 2.8-.2-2.6.2-5 1-7.2z"/>',
+    bolt: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',
+    axe: '<path d="M4 20 14 9"/><path d="M13 4c3-1 6 0 7 3s-2 6-5 5l-4-4z"/>',
+    totem: '<path d="M12 21V8"/><path d="M9 8V6a3 3 0 0 1 6 0v2z"/><path d="M8.5 13h7M10 17h4"/>'
   };
   function icon(name) {
     return '<svg aria-hidden="true" class="svg-icon" viewBox="0 0 24 24">' + (paths[name] || paths.spark) + '</svg>';
@@ -43,21 +47,21 @@
   const roles = {
     guard: "shield", archer: "bow", priest: "cross", mage: "snow", knight: "horse", gunner: "bullet",
     sorceress: "spark", breaker: "shield", mortar: "bullet", paladin: "cross", archmage: "snow", mountainking: "swords",
+    embermage: "flame", frostguard: "shield", stormlancer: "bolt",
+    grunt: "axe", bloodshaman: "totem",
     champion: "crown", sister: "bless", raider: "swords", wolf: "fast", shaman: "snow", brute: "shield", warlord: "crown"
   };
   const techIcons = { steel: "swords", doctrine: "castle", blizzard: "snow", ration: "heart" };
   const talentIcons = {treasury:"coins", vigor:"heart", fury:"swords"};
   const phaseNames = {prep:"备战阶段", battle:"交战中", result:"战斗结算", won:"战役胜利", lost:"要塞失守"};
   const teamNames = {ally:"联盟守军", enemy:"入侵敌军"};
-  const portraitArt = new Set(["guard", "archer", "priest", "mage", "knight", "gunner",
-    "sorceress", "breaker", "mortar", "paladin", "archmage", "mountainking"]);
   const commands = [
     { id: "move", label: "移动", key: "M", icon: "move" },
     { id: "attack", label: "攻击", key: "A", icon: "swords" },
     { id: "stop", label: "停止", key: "S", icon: "stop" },
     { id: "retreat", label: "撤退", key: "R", icon: "back" }
   ];
-  let activeTab = "units", speed = 1, audioEnabled = false, audio = null, toastTimer;
+  let speed = 1, audioEnabled = false, audio = null, toastTimer;
   let mode = "select", consoleKey = "", noticeAt = 0;
   let game = newCampaign();
   const field = FrostBattlefield.mount($("battlefield"));
@@ -99,24 +103,32 @@
     noticeAt = now;
     toast(message);
   }
+  // 所有单位统一用同一张全身模型图当头像，不再单独出半身照或立绘。
+  // 容器在 CSS 里用 background-size:contain，保证小方块里全身完整、不被裁掉头脚。
+  // 敌方单位没有独立模型文件，仍从图集裁切，避免 404。
   function portraitStyle(unit) {
-    if (portraitArt.has(unit.type)) return "background-image:url('art/" + unit.type + ".png')";
-    // 独立头像同时用于名册和选中面板；其余原有单位从旧图集裁切头像。
     const type = (FrostBattlefield.spriteAlias || {})[unit.type] || unit.type;
+    if ((FrostBattlefield.modelTypes || []).includes(type)) {
+      return "background-image:url('art/" + type + "-model.png')";
+    }
     const cell = Math.max(0, FrostBattlefield.spriteOrder.indexOf(type));
     return "background-image:url('art/field-units.webp');background-size:600% 200%;background-position:" +
       ((cell % 6) * 20) + "% " + (Math.floor(cell / 6) * 100) + "%";
   }
   // 名册里的每个单位都是独立个体，血量各自保留，所以卡片显示的是个人血量而不是兵种满血。
+  // 有法力上限的兵种（法师、牧师、精英等）在血条下方多挂一条蓝条，迫击炮这类 maxMana 为 0 的不画。
   function rosterCard(unit) {
     const def = FrostGame.definitions[unit.type];
     const stats = game.statsOf(unit);
     const ratio = Math.max(0, Math.min(1, unit.hp / stats.maxHp));
+    const hasMana = stats.maxMana > 0;
+    const manaRatio = hasMana ? Math.max(0, Math.min(1, unit.mana / stats.maxMana)) : 0;
     return '<button class="rm' + (def.elite ? " elite" : "") + '" data-uid="' + unit.uid + '" title="' + def.name + ' · 生命 ' + Math.round(unit.hp) + ' / ' + stats.maxHp +
       ' · 法力 ' + Math.round(unit.mana) + ' / ' + stats.maxMana + '">' +
       '<span class="rm-face" style="' + portraitStyle(unit) + '"></span>' +
       '<span class="rm-copy"><b>' + def.name + '</b>' +
         '<span class="rm-bar"><i class="' + (ratio < 0.35 ? "low" : "") + '" style="width:' + (ratio * 100) + '%"></i></span>' +
+        (hasMana ? '<span class="rm-bar mana"><i style="width:' + (manaRatio * 100) + '%"></i></span>' : '') +
         '<span class="rm-num">' + Math.round(unit.hp) + ' / ' + stats.maxHp + '</span>' +
       '</span></button>';
   }
@@ -149,15 +161,16 @@
       '<p>' + text + '</p><button class="buy" data-offer="' + offer.index + '" ' +
       (offer.sold || !affordable || s.phase !== "prep" ? "disabled" : "") + '>' + label + '</button></article>';
   }
+  // 名册和商店现在同时可见，所以这里只负责刷新两块共用的统计信息和底部提示，
+  // 不再做标签页显隐切换；具体内容由 render() 分别写进 #units 和 #store。
   function drawPanel() {
-    const shop = activeTab === "shop", s = game.state;
-    $("unit-panel").hidden = shop; $("shop-panel").hidden = !shop;
-    $("units-tab").setAttribute("aria-selected",String(!shop)); $("shop-tab").setAttribute("aria-selected",String(shop));
-    $("deploy-info").innerHTML = shop ? icon("coins") + '可用金币 <strong>' + s.gold + '</strong>' :
-      '存活 <strong>' + s.roster.length + '</strong> 个单位' + (s.fallen ? '<span class="fallen">阵亡 ' + s.fallen + '</span>' : '');
-    $("hint-text").textContent = s.phase === "battle" ? "左键点选或拖拽框选单位，右键移动／攻击。战斗仍会自动进行，指令会覆盖 AI 的默认行为。" : shop ?
-      "每回合免费刷新一次，备战时可花费 10 金币刷新。精英兵种也可重复招募。" :
-      "阵亡的单位不会回来，血量和法力也不会自动回满。战前可从商店补充兵力或买补给。";
+    const s = game.state;
+    $("deploy-info").innerHTML = '存活 <strong>' + s.roster.length + '</strong> 个单位' +
+      (s.fallen ? '<span class="fallen">阵亡 ' + s.fallen + '</span>' : '') +
+      '<span class="sep"></span>' + icon("coins") + '可用金币 <strong>' + s.gold + '</strong>';
+    $("hint-text").textContent = s.phase === "battle" ?
+      "左键点选或拖拽框选单位，右键移动／攻击。战斗仍会自动进行，指令会覆盖 AI 的默认行为。" :
+      "阵亡的单位不会回来，血量和法力也不会自动回满。战前可在下方商店补充兵力或买补给；每回合免费刷新一次，备战时可花 10 金币再刷。";
   }
   function actorOf(id) {
     return game.state.actors.find(actor => actor.id === id) || null;
@@ -178,6 +191,8 @@
       '<span><kbd>左键</kbd> 点选 · <kbd>拖拽</kbd> 框选 · <kbd>右键</kbd> 移动／攻击</span>' +
       '<span class="console-tip">选中后可在这里查看属性并下达指令</span></div>';
   }
+  // 单位面板结构：左侧头像格、中间名称+血蓝+属性+buff、右侧指令卡与被动。
+  // 内容全部由当前 actors 现算，不做缓存；重建与否由 drawConsole 的 key 决定。
   function consoleHTML() {
     const s = game.state;
     const picked = s.selection.map(actorOf).filter(Boolean);
@@ -293,8 +308,27 @@
     drawConsole(true);
     return true;
   }
+  // 全量重绘资源栏、名册、商店和结算层。这些都是几十个节点的小结构，
+  // 直接重建比写 diff 更省心；战场画面不走这里，交给 field.update 增量绘制。
+  function drawRoutes() {
+    const s = game.state;
+    $("route-total").textContent = " / " + s.maxWaves;
+    $("route-status").textContent = s.phase === "result" ? "选择分支，进入下一步" : "每 5 步军团攻坚";
+    $("route-history").innerHTML = s.routeHistory.map((route, index) =>
+      '<span class="route-node ' + (route.stronghold ? 'stronghold ' : '') + (index === s.routeHistory.length - 1 ? 'current' : '') + '">' +
+      route.depth + ' · ' + route.name + '</span>').join('<span class="route-link" aria-hidden="true">—</span>');
+    // 只允许选择本次结算生成的子节点，已走路径始终保留，选择后由引擎刷新一次商店。
+    $("route-choices").hidden = s.phase !== "result";
+    $("route-choices").innerHTML = s.routeChoices.map(route =>
+      '<button class="route-choice" data-route="' + route.id + '"><strong>第 ' + route.depth + ' 步 · ' + route.name +
+      '</strong><span>' + route.description + '</span><span>' + route.enemies.map(e => e.name + ' ×' + e.count).join(' / ') +
+      '</span><small>' + route.count + ' 敌军 · 精英 ' + route.eliteCount + ' · 强度 ×' + route.scale.toFixed(2) +
+      ' · 奖励 ' + (route.reward + (s.talent.id === "treasury" ? 12 : 0)) + ' 金币</small></button>').join("");
+  }
+
   function render() {
     const s = game.state, wave = game.preview(), n = String(s.wave).padStart(2,"0");
+    drawRoutes();
     $("wave").textContent = n; $("wave-tag").textContent = n; $("gold").textContent = s.gold; $("hp").textContent = s.fortHp;
     $("phase").innerHTML = "<b></b>"+phaseNames[s.phase]; $("phase").classList.toggle("fighting",s.phase === "battle" || s.phase === "lost");
     $("talent-icon").innerHTML = icon(talentIcons[s.talent.id]);
@@ -306,7 +340,7 @@
     $("reroll-shop").innerHTML = icon("reset") + "刷新商店 · " + FrostGame.REROLL_COST + " 金币";
     $("reroll-shop").disabled = s.phase !== "prep" || s.gold < FrostGame.REROLL_COST;
     $("shop-status").textContent = "第 " + s.wave + " 回合 · 累计刷新 " + s.shopRefreshes + " 次";
-    const actions = {prep:["swords",s.roster.length ? "开始战斗" : "没有可用部队"], battle:["spinner","自动交战中"],result:["flag","准备下一波"],won:["reset","再启战役"],lost:["reset","重新挑战"]};
+    const actions = {prep:["swords",s.roster.length ? "开始战斗" : "没有可用部队"], battle:["spinner","自动交战中"],result:["flag","选择下一条路线"],won:["reset","再启战役"],lost:["reset","重新挑战"]};
     $("primary").innerHTML = icon(actions[s.phase][0])+actions[s.phase][1];
     $("primary").disabled = s.phase === "battle" || (s.phase === "prep" && !s.roster.length);
     const result = s.result;
@@ -319,13 +353,12 @@
     }
     field.update(s); drawPanel(); drawConsole();
   }
-  function selectTab(tab) { activeTab = tab; drawPanel(); }
   function openDialog(title, html) {
     $("dialog-title").textContent = title; $("dialog-body").innerHTML = html; $("dialog").setAttribute("aria-labelledby","dialog-title"); $("dialog").showModal();
   }
   function restart() {
     clearTimeout(toastTimer); $("toast").classList.remove("show"); $("toast").textContent = "";
-    game = newCampaign(); activeTab = "units"; setSpeed(1); mode = "select"; render(); drawConsole(true);
+    game = newCampaign(); setSpeed(1); mode = "select"; render(); drawConsole(true);
   }
   function setSpeed(value) {
     speed = value; $("speed").querySelector("strong").textContent = speed+"×"; $("speed").setAttribute("aria-label","切换战斗速度，当前 "+speed+" 倍");
@@ -347,9 +380,14 @@
       offer.kind === "tech" ? "科技已升级。" : "补给已发放。";
     sound("buy"); render(); toast(label);
   });
+  $("route-choices").addEventListener("click", event => {
+    const button = event.target.closest("[data-route]");
+    if (!button || !game.next(button.dataset.route)) return;
+    sound("pick"); render();
+  });
   $("primary").addEventListener("click",()=>{
     if (game.state.phase === "prep") { if (game.start()) sound("start"); }
-    else if (game.state.phase === "result") { game.next(); selectTab("units"); }
+    else if (game.state.phase === "result") $("route-choices").scrollIntoView({ behavior: "smooth", block: "center" });
     else if (["won","lost"].includes(game.state.phase)) restart();
     render();
   });
@@ -364,26 +402,20 @@
     const command = event.target.closest("[data-cmd]");
     if (command) runCommand(command.dataset.cmd);
   });
-  $("units-tab").onclick = ()=>selectTab("units");
   $("reroll-shop").onclick = () => {
     if (!game.rerollShop()) return;
     sound("buy");
     render();
     toast("商店已刷新，消耗 " + FrostGame.REROLL_COST + " 金币。");
   };
-  $("shop-tab").onclick = ()=>selectTab("shop");
-  document.querySelector(".tabs").addEventListener("keydown",e=>{
-    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
-    e.preventDefault(); selectTab(e.key === "Home" ? "units" : e.key === "End" ? "shop" : activeTab === "units" ? "shop" : "units"); $(activeTab+"-tab").focus();
-  });
-  $("campaign-nav").onclick = ()=>{ selectTab("units"); window.scrollTo({top:0,behavior:"smooth"}); };
+  $("campaign-nav").onclick = ()=>{ window.scrollTo({top:0,behavior:"smooth"}); };
   $("speed").onclick = ()=>setSpeed(speed === 1 ? 2 : 1);
   $("sound").onclick = ()=>{
     audioEnabled = !audioEnabled; $("sound").innerHTML = icon(audioEnabled?"volume":"mute");
     $("sound").title = audioEnabled ? "关闭音效" : "开启音效"; $("sound").setAttribute("aria-label",$("sound").title); sound("pick");
   };
   $("guide").onclick = ()=>openDialog("作战手册",
-    '<h3>守住霜牙隘口</h3><p>你会带着一项随机天赋、60 金币、5 名普通部队和精英兵种战争修女开始战役。守住第 8 波并保有至少 1 点要塞耐久，即可获胜。</p>'+
+    '<h3>守住霜牙隘口</h3><p>你会带着一项随机天赋、60 金币、5 名普通部队和精英兵种战争修女开始战役。远征共 15 步，战斗结束后从三条随机路线中选择下一步。第 5、10、15 步是大量敌军与精英组成的攻坚关。怪物强度随深度提高，完成第 15 步且要塞尚存即可获胜。</p>'+
     '<h3>阵亡与补给</h3><p>每个单位都是独立个体：阵亡就永久移除（包括精英兵种），战斗结束后不会复活，血量和法力也不会自动回满。想保住老兵，就得在商店里买补给，或者用牧师的法力续航。</p>'+
     '<h3>商店与科技</h3><p>每回合进入备战时免费刷新一次，备战时可花费 10 金币再次刷新。每批固定提供 3 种随机兵种，另有最多 2 件科技或补给。普通与精英兵种均可重复招募。部队直接进名册，下一波就能上场；科技是永久增益，等级越高越贵。补给只在你有伤亡或残血时才会出现。</p>'+
     '<h3>护甲与法力</h3><p>每次伤害先取整，再扣除目标护甲，单段至少造成 1 点伤害。法力在战斗中恢复，并在各波之间保留。精英主动技能满足目标、法力和冷却条件时自动释放。</p>'+
@@ -545,6 +577,8 @@
   });
 
   let previous = 0;
+  // 主循环：只在战斗阶段推进模拟，页面隐藏或对话框打开时暂停，
+  // 单帧时间差封顶 0.12 秒，避免切回标签页时一次性补算出几十秒。
   function frame(time) {
     if (game.state.phase === "battle" && !$("dialog").open && !document.hidden) {
       game.tick(Math.min((time-previous)/1000,0.12)*speed);

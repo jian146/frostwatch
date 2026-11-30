@@ -8,6 +8,8 @@
 
 这是受 Warcraft 风格启发的单人守波策略小游戏，使用原生 HTML、CSS、JavaScript 和 Canvas 2D。源码位于当前目录，直接用现代浏览器打开 index.html 即可游玩。当前没有构建步骤、运行时第三方依赖、后端和持久化存档，刷新网页会重开战役。
 
+全部可调数值（兵种、精英、敌军、天赋、科技、关卡怪物数量与成长、商店与全局规则）集中在 `game-data.js`，engine.js 只负责流程。改数值可以用 `admin/index.html` 的 React 后台，也可以直接手改数据文件。
+
 父目录还包含其他独立项目。本指南的开发范围为 frostwatch-demo。
 
 ## 当前玩法
@@ -28,12 +30,27 @@
 | --- | --- |
 | index.html | 页面结构、画布、部队与商店面板、对话框 |
 | style.css | 响应式布局、军备面板、精英描边、商店和操作台样式 |
-| engine.js | 兵种和科技定义、随机数、名册、商店、指令、战斗推进、结算 |
+| game-data.js | 全部策划数值，挂到 window.FrostData；engine.js 启动时读取 |
+| engine.js | 随机数、名册、商店、指令、战斗推进、结算（数值全部来自 game-data.js） |
 | battlefield.js | 地图和单位绘制、特效、选择圈、拖框、单位及 buff 命中检测 |
 | app.js | DOM 更新、输入事件、快捷键、音效、主循环、引擎与渲染器连接 |
+| admin/ | React 数值后台（本地 UMD React + htm，无构建），保存后写入 localStorage 覆盖 |
+| admin.md | 后台功能说明、字段清单与维护约定；改后台必须同步更新 |
 | art/ | 单位全身模型（同时当头像用）、地图、敌方图集 |
 
-页面按 engine.js、battlefield.js、app.js 顺序加载。各脚本使用 IIFE 暴露全局入口，兼容本地文件直接打开。
+页面按 game-data.js、engine.js、battlefield.js、app.js 顺序加载。各脚本使用 IIFE 暴露全局入口，兼容本地文件直接打开。
+
+## 数值数据与后台
+
+- `game-data.js` 是唯一数值来源：units、elites、champion、enemies、skills、talents、techs、routeThemes、config、shop、route、talentCost。给数据加新字段时，要同时补 engine.js 的读取逻辑和后台的字段面板。
+- 主动技能统一放在 skills 库里，兵种用 `skill: "<技能id>"` 关联（旧版内联技能对象仍兼容），engine.js 通过 `skillOf(type)` 解析，app.js 的面板与作战手册也读同一个入口。
+- engine.js 启动时先读 localStorage 的 `frostwatch:data:v1`（后台保存的覆盖），没有覆盖才用 window.FrostData；Node 下没有 localStorage，会 require 同目录的 game-data.js。合并按顶层键覆盖，缺项继续用文件默认值。
+- 兵种特殊行为都是「数据 + 少量分支」：block 受击减伤、volley 连珠箭、heal 主动治疗、splash 溅射（带 cost 时按命中扣蓝）、charge 首次攻击、pierce 对指定兵种加成、slow 减速、feedback 摧毁法力、burn 灼烧、guardian 霜铠、chain 连锁，以及 skill 主动技；天赋耗蓝仍在 talentCost。
+- 天赋与科技的增益写在各自的 effect 上，statsOf / preview / battleStep 通过 talentNumber / techNumber 读取，查不到时回退旧默认值。
+- route 决定关卡怪物数量：普通与攻坚各有基础兵力、每深度增量，randomExtra 是随机上限，eliteFromDepth / eliteChance / strongholdEliteShare 控制精英配比，hpPerDepth 与精英倍率控制强度；节点生成时把 scale 与 eliteScale 快照进节点。
+- 后台使用方式：双击 admin/index.html，用 `<script src="../game-data.js">` 读当前数据；兵种、敌军、技能、天赋、科技、路线主题都以表格列出，点一行进入详情页编辑（详情页左侧是单位大图，敌方单位没有独立模型时回退到 field-units.webp 图集格子）；表格支持名称模糊查询、定位筛选、造价区间筛选，兵种表格的「技能」列可直接关联技能库条目；「保存并同步」写 localStorage，回到游戏刷新即生效；「导出 game-data.js」下载文件覆盖仓库里的数据文件，用来固化改动；「清除本地覆盖」回到文件数据。若浏览器没有共享 file:// 的本地存储，就走导出文件这条路径。
+- 后台的完整功能说明、字段清单与维护约定见 `admin.md`：改动后台功能或字段时，必须在同一次改动里同步更新它。
+- 新增兵种除了数据，还要补 art/&lt;id&gt;-model.png 并在 battlefield.js 的 modelTypes 注册；职业图标与弹道特效由数据里的 icon / projectile 指定。
 
 ## 引擎接口与状态
 
@@ -99,20 +116,22 @@ state.phase 的合法值为 prep、battle、result、won、lost。主流程为 p
 语法检查可在父目录执行以下命令。
 
 ```powershell
+node --check frostwatch-demo/game-data.js
 node --check frostwatch-demo/engine.js
 node --check frostwatch-demo/app.js
 node --check frostwatch-demo/battlefield.js
+node --check frostwatch-demo/admin/admin.js
 ```
 
-engine.js 可在 Node 中直接 require 后使用 globalThis.FrostGame。验证引擎时优先指定 seed，检查扣费、余额不足、重复购买、刷新阶段限制、每回合免费刷新次数、精英重复招募以及结算状态。
+engine.js 可在 Node 中直接 require 后使用 globalThis.FrostGame（会自动加载 game-data.js）。验证引擎时优先指定 seed，检查扣费、余额不足、重复购买、刷新阶段限制、每回合免费刷新次数、精英重复招募以及结算状态。改数据层时用同一 seed 对比改动前后的金币、库存、敌军、名册与战斗结果，确认没有行为漂移。
 
-浏览器验证应从 index.html 的正常入口检查名册与商店（两块常驻同屏，商店在名册下方，不再有标签页）、金币刷新、购买、跨回合更新、右键指令和精英显示。检查控制台错误、移动端布局、模型透明背景及点选范围。当前仓库未附带专用测试框架，浏览器自动化依赖可按本机已有环境使用。
+浏览器验证应从 index.html 的正常入口检查名册与商店（两块常驻同屏，商店在名册下方，不再有标签页）、金币刷新、购买、跨回合更新、右键指令和精英显示。检查控制台错误、移动端布局、模型透明背景及点选范围。后台改数值后要回到游戏刷新，确认开局金币、敌军数量等改动真的生效。当前仓库未附带专用测试框架，浏览器自动化依赖可按本机已有环境使用。
 
 ## 树状路线规则
 
 - route 为当前节点，routeHistory 为已选节点路径，routeChoices 为结算时生成的三个直接子节点。仅在 result 阶段接受 next(routeId)，未选择路线不能进入下一步。分支选择完成后免费刷新一次商店。
 - 节点采用懒生成的树结构，各节点有唯一 id、parentId、depth、theme、enemies、count、eliteCount、scale、reward。抽怪结果只在生成节点时确定，界面重绘、购买和刷店不会改变敌军。
 - 五种路线主题分别有独立的兵种组合，下一步抽取三个不同主题。每 5 步全部候选路线均为攻坚节点，敌人数更多，至少四分之一为精英。暂不在路线中生成独立督军 Boss。
-- 普通节点怪数为 3 + floor(depth × 0.55) + [0,2]，攻坚为 8 + floor(depth × 0.9) + [0,2]。普通路线从第 3 步起可随机出现精英。
-- 怪物生命与攻击按 1 + (depth - 1) × 0.06 成长。精英在该系数基础上生命再乘 1.65、攻击再乘 1.2、护甲加 1，actor.elite 用于金色光环标识。
+- 普通节点怪数为 normalBase + floor(depth × normalPerDepth) + [0, randomExtra - 1]，攻坚为 strongholdBase + floor(depth × strongholdPerDepth) + 同段随机；普通路线从 eliteFromDepth 起可随机出现精英。以上都取自 game-data.js 的 route，默认值依次为 3 / 0.55 / 8 / 0.9 / 3 / 3。
+- 怪物生命与攻击按 1 + (depth - 1) × hpPerDepth 成长。精英在该系数基础上再乘 eliteHp 与 eliteAttack、护甲加 eliteArmor，actor.elite 用于金色光环标识。
 - 首步随机选择起点，完成第 15 步后结算胜负。ROUTE_STEPS 是章节总长度，修改时应保持每五步攻坚的节奏。wave/maxWaves 字段兼容现有战斗与商店，语义为路线深度/远征总步数。

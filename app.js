@@ -111,7 +111,9 @@
     if ((FrostBattlefield.modelTypes || []).includes(type)) {
       return "background-image:url('art/" + type + "-model.png')";
     }
-    const cell = Math.max(0, FrostBattlefield.spriteOrder.indexOf(type));
+    const cell = FrostBattlefield.spriteOrder.indexOf(type);
+    // 后台新增的兵种还没注册模型时不要硬裁图集，否则会显示成别人的造型。
+    if (cell < 0) return "";
     return "background-image:url('art/field-units.webp');background-size:600% 200%;background-position:" +
       ((cell % 6) * 20) + "% " + (Math.floor(cell / 6) * 100) + "%";
   }
@@ -138,14 +140,14 @@
     let iconName = "shop", title = "", meta = "", text = "";
     if (offer.kind === "troop") {
       const def = FrostGame.definitions[offer.type];
-      iconName = roles[offer.type] || "swords";
+      iconName = def.icon || roles[offer.type] || "swords";
       title = def.name;
       meta = (def.elite ? "精英兵种" : "普通兵种") + " · 招募 " + offer.count + " 名";
       text = def.role + " · 基础生命 " + def.hp + " · 攻击 " + def.attack + " · 护甲 " + (def.armor ?? 0) + " · 移动 " + def.speed + "。" + def.talent + "：" + def.description;
     } else if (offer.kind === "tech") {
       const tech = FrostGame.techs.find(item => item.id === offer.id);
       const level = s.tech[offer.id] || 0;
-      iconName = techIcons[offer.id] || "swords";
+      iconName = tech.icon || techIcons[offer.id] || "swords";
       title = tech.name;
       meta = tech.category + " · " + level + " / " + tech.max;
       text = tech.description;
@@ -243,6 +245,8 @@
       { icon: "spark", label: "天赋", tip: (unit.talent || "无") + "：" + (unit.description || "") },
       { icon: allied ? "shield" : "skull", label: "兵种", tip: (unit.role || teamNames[primary.team]) + " · 生命 " + primary.maxHp + " · 攻击 " + Math.round(primary.attack) }
     ].map(item => '<div class="cmd passive" title="' + item.tip + '">' + icon(item.icon) + '<em>' + item.label + '</em></div>').join("");
+    // 技能在数据里是技能库 id，统一通过引擎解析，后台换绑技能后这里跟着变。
+    const skill = FrostGame.skillOf(primary.type);
     return '<div class="console-portraits">' + tiles + '</div>' +
       '<div class="console-body">' +
         '<div class="c-title"><h3>' + primary.name + '</h3>' +
@@ -252,8 +256,8 @@
         '<div class="c-bars">' +
           '<div class="c-hp"><b data-hp-bar class="' + (allied ? "" : "foe") + '" style="width:' + (ratio * 100) + '%"></b>' +
             '<em data-hp-text>' + Math.max(0, Math.round(primary.hp)) + " / " + primary.maxHp + '</em></div>' +
-          (primary.maxMana > 0 ? '<div class="c-mp" title="' + (unit.skill ?
-            unit.skill.name + ' · 消耗 ' + unit.skill.cost + ' 法力 · 冷却 ' + unit.skill.cooldown + ' 秒。' + unit.description :
+          (primary.maxMana > 0 ? '<div class="c-mp" title="' + (skill ?
+            skill.name + ' · 消耗 ' + skill.cost + ' 法力 · 冷却 ' + skill.cooldown + ' 秒。' + unit.description :
             "法力：天赋触发时消耗，战斗中缓慢回复") + '"><b style="width:' + (manaRatio * 100) + '%"></b>' +
             '<em>' + Math.round(primary.mana) + " / " + primary.maxMana + '</em></div>' : '') +
         '</div>' +
@@ -331,7 +335,7 @@
     drawRoutes();
     $("wave").textContent = n; $("wave-tag").textContent = n; $("gold").textContent = s.gold; $("hp").textContent = s.fortHp;
     $("phase").innerHTML = "<b></b>"+phaseNames[s.phase]; $("phase").classList.toggle("fighting",s.phase === "battle" || s.phase === "lost");
-    $("talent-icon").innerHTML = icon(talentIcons[s.talent.id]);
+    $("talent-icon").innerHTML = icon(s.talent.icon || talentIcons[s.talent.id] || "spark");
     $("talent-name").textContent = s.talent.name; $("talent-desc").textContent = s.talent.description;
     $("enemy-name").textContent = wave.name; $("enemy-desc").textContent = wave.description; $("enemy-count").textContent = wave.count+" 敌军";
     $("enemy-roster").innerHTML = wave.enemies.map(e=>'<span class="enemy-chip">'+icon("skull")+e.name+' ×'+e.count+'</span>').join("");
@@ -419,9 +423,12 @@
     '<h3>阵亡与补给</h3><p>每个单位都是独立个体：阵亡就永久移除（包括精英兵种），战斗结束后不会复活，血量和法力也不会自动回满。想保住老兵，就得在商店里买补给，或者用牧师的法力续航。</p>'+
     '<h3>商店与科技</h3><p>每回合进入备战时免费刷新一次，备战时可花费 10 金币再次刷新。每批固定提供 3 种随机兵种，另有最多 2 件科技或补给。普通与精英兵种均可重复招募。部队直接进名册，下一波就能上场；科技是永久增益，等级越高越贵。补给只在你有伤亡或残血时才会出现。</p>'+
     '<h3>护甲与法力</h3><p>每次伤害先取整，再扣除目标护甲，单段至少造成 1 点伤害。法力在战斗中恢复，并在各波之间保留。精英主动技能满足目标、法力和冷却条件时自动释放。</p>'+
-    '<h3>人族精英兵种</h3>'+[...FrostGame.elites, FrostGame.champion].map(elite=>'<p class="manual-unit"><b>'+elite.name+'</b> <small>'+elite.role+' · 精英兵种</small><br>'+
+    '<h3>人族精英兵种</h3>'+[...FrostGame.elites, FrostGame.champion].map(elite=>{
+      const skill = FrostGame.skillOf(elite.id);
+      return '<p class="manual-unit"><b>'+elite.name+'</b> <small>'+elite.role+' · 精英兵种</small><br>'+
       '<span class="manual-stats">生命 '+elite.hp+' · 攻击 '+elite.attack+' · 护甲 '+(elite.armor ?? 0)+' · 攻击间隔 '+elite.delay.toFixed(2)+'s · 射程 '+Math.round(elite.reach*1000)+' · 移动 '+elite.speed+' · 法力 '+elite.maxMana+'</span><br>'+
-      elite.skill.name+'（'+elite.skill.cost+' 法力，冷却 '+elite.skill.cooldown+' 秒）· '+elite.description+'</p>').join("")+
+      (skill ? skill.name+'（'+skill.cost+' 法力，冷却 '+skill.cooldown+' 秒）· ' : '')+elite.description+'</p>';
+    }).join("")+
     '<p>战争修女每次命中额外获得法力。悬停在战场上的增益图标，可查看效果与剩余时间。</p>'+
     '<h3>战场指挥</h3><p>左键点选单位，按住左键拖拽可框选多个单位；右键点地面让选中单位走过去，右键点敌军让它们集火。面板右侧的移动／攻击／停止／撤退也能下达同样指令，快捷键为 M／A／S／R，Esc 取消选中。移动途中单位不会还手；停止会让单位原地待命，只打进入射程的敌人，直到你下达新指令；撤退则把选中单位拉回己方半场。</p>'+
     '<h3>兵种天赋</h3>'+FrostGame.units.map(u=>'<p class="manual-unit"><b>'+u.name+'</b> <small>'+u.role+' · '+u.cost+' 金币</small><br>'+

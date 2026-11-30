@@ -1,120 +1,85 @@
 (function (global) {
   "use strict";
 
-  // speed 是移动速度（越高越快，量纲与 war3 的单位移速一致：每 1000 点 = 每秒走完一个战场宽度）。
-  // 自动追击和玩家指令都只读这一个值，面板上标多少，跑起来就是多少。
-  //
-  // 【数值基准】下面的生命/攻击/护甲是按同一组倍数从旧表整体搬过来的，不是逐个手调：
-  //   生命 ×1.9、攻击 ×1.15、护甲 +1（仅原本 ≥2 的兵种）。
-  // 目的是把单波战斗从约 4.8 秒拉到 7–8 秒，让 5 秒一跳的暴风雪和 8 秒冷却的精英技真正能放出第二次。
-  // 只加血不加攻会变成互相打不死的僵局，所以伤害同步 ×1.15；百分比类效果（战争赐福 10%、连珠箭 70%、
-  // 溅射 50%/60%）按比例结算，生命池变大后会自动等比放大，因此保持原值不动。
-  // 改这里的任何一个数字前，先看 BALANCE.md 第 6 节：那里记了倍数来源、被漏掉的固定值清单和实测时长。
-  const units = [
-    { id: "guard", name: "铁卫步兵", role: "重装战士", talent: "盾墙", description: "受击时消耗法力抵挡 3 点伤害。", hp: 186, attack: 9, armor: 3, reach: 0.07, speed: 270, delay: 1.5, maxMana: 60, cost: 34 },
-    { id: "archer", name: "林地游侠", role: "远程射手", talent: "连珠箭", description: "每第三次攻击追加一箭，造成 70% 伤害。", hp: 99, attack: 14, armor: 0, reach: 0.30, speed: 375, delay: 1.35, maxMana: 48, cost: 35 },
-    { id: "priest", name: "圣光牧师", role: "治疗辅助", talent: "圣愈", description: "为一名受伤友军回复 34 点生命。", hp: 106, attack: 7, armor: 0, reach: 0.28, speed: 325, delay: 1.5, maxMana: 80, cost: 37 },
-    { id: "mage", name: "寒霜法师", role: "元素法师", talent: "寒冰溅射", description: "冰弹对目标周围的敌人造成 50% 溅射伤害。", hp: 87, attack: 17, armor: 0, reach: 0.30, speed: 325, delay: 1.65, maxMana: 84, cost: 42 },
-    { id: "knight", name: "银翼骑士", role: "突击骑兵", talent: "冲锋", description: "首次攻击造成双倍伤害。", hp: 182, attack: 18, armor: 1, reach: 0.08, speed: 510, delay: 1.55, maxMana: 36, cost: 48 },
-    { id: "gunner", name: "矮人火枪手", role: "破甲射手", talent: "穿甲弹", description: "攻击蛮兵与督军时，伤害提高 50%。", hp: 103, attack: 18, armor: 0, reach: 0.35, speed: 305, delay: 1.65, maxMana: 54, cost: 41 }
-  ];
-  // 修女开局直接随军，所有精英兵种都可在军需商店重复招募。reach 与 speed 同一量纲：1000 = 一个战场宽度，所以 600 = 0.6 个宽度。
-  // manaRegen / manaGain 覆盖默认值：她自己每秒只回 2 点，但每次攻击额外回 5 点。
-  const elites = [
-    {
-      id: "sister", name: "战争修女", role: "战地辅助", elite: true,
-      talent: "战争赐福", description: "消耗 55 法力，为 350 范围内的友军回复 10% 最大生命，并提高 12% 攻击与 2 点防御，持续 4 秒。",
-      hp: 122, attack: 7, armor: 1, reach: 0.6, speed: 300, delay: 2.2, maxMana: 90, startMana: 20, cost: 56,
-      manaRegen: 2, manaGain: 5,
-      skill: {
-        id: "blessing", name: "战争赐福", icon: "bless", cost: 55, cooldown: 8, radius: 0.35, heal: 0.1,
-        buff: {
-          id: "blessing", name: "战争赐福", icon: "bless", duration: 4, attack: 0.12, armor: 2,
-          detail: "攻击 +12%，防御 +2"
-        }
-      }
-    }
-  ];
-  const champion = { id: "champion", name: "凛冬统领", role: "精英战士", elite: true, talent: "凛冬号令", description: "敌人进入自身射程时，为 250 范围友军提高 12% 攻击，持续 4 秒。", hp: 270, attack: 23, armor: 3, reach: 0.09, speed: 410, delay: 1.55, maxMana: 60, cost: 80 };
-  champion.skill = {
-    name: "凛冬号令", cost: 30, cooldown: 6, radius: 0.25, onMeleeContact: true,
-    buff: { id: "rally", name: "凛冬号令", duration: 4, attack: 0.12, detail: "攻击 +12%" }
-  };
-  const enemies = [
-    { id: "raider", name: "冻原掠兵", role: "轻装步兵", talent: "劫掠", description: "成群推进的轻装步兵。", hp: 95, attack: 9, armor: 1, reach: 0.07, speed: 290, delay: 1.4 },
-    { id: "wolf", name: "霜牙战狼", role: "快速突袭", talent: "疾行", description: "移动极快，专扑后排。", hp: 67, attack: 8, armor: 0, reach: 0.07, speed: 545, delay: 0.95 },
-    { id: "shaman", name: "荒原巫师", role: "远程巫师", talent: "巫火", description: "在后排投掷远程法术。", hp: 80, attack: 17, armor: 0, reach: 0.28, speed: 325, delay: 1.65 },
-    { id: "brute", name: "重甲蛮兵", role: "重装前排", talent: "厚甲", description: "血厚的前排，掩护巫师推进。", hp: 182, attack: 18, armor: 4, reach: 0.08, speed: 255, delay: 1.5 },
-    { id: "warlord", name: "霜角督军", role: "波次首领", talent: "霜角威压", description: "每 8 波的最终首领。", hp: 836, attack: 31, armor: 5, reach: 0.1, speed: 270, delay: 1.4 }
-  ];
-  // 新兵种通过定义字段共享攻击流程，避免为每个兵种复制整套寻敌和移动逻辑。
-  // 特色机制都是"数据 + 少量分支"：burn 走 buff 的持续伤害字段，guardian 走可吸收护盾，
-  // chain 在命中后沿最近目标弹射，三者的结算都在下面的 act / hurt / battleStep 里统一处理。
-  // 注意：burn.dps 与 guardian.absorb 是写死在数据里的固定数值，不随 hp/attack 自动缩放。
-  // 重标定生命池时必须手动同步它们（dps 跟伤害走 ×1.15，absorb 跟生命走 ×1.9），否则这两个兵种会悄悄变弱。
-  units.push(
-    { id: "sorceress", name: "女巫", role: "控制法师", talent: "减速术", description: "攻击消耗 12 法力，使敌人移动速度降低 40%，持续 3 秒。", hp: 99, attack: 10, armor: 0, reach: 0.30, speed: 300, delay: 1.5, maxMana: 72, cost: 33, slow: 0.4 },
-    { id: "breaker", name: "破法者", role: "反法前排", talent: "魔法反馈", description: "攻击消耗 8 法力，摧毁目标最多 15 法力，并造成等量额外伤害。", hp: 169, attack: 13, armor: 4, reach: 0.08, speed: 300, delay: 1.5, maxMana: 48, cost: 44 },
-    { id: "mortar", name: "迫击炮小队", role: "攻城火力", talent: "爆裂炮弹", description: "炮击对目标周围 140 范围内的敌人造成 60% 溅射伤害。", hp: 118, attack: 28, armor: 0, reach: 0.44, speed: 220, delay: 2.6, maxMana: 0, cost: 52, splash: 0.6 },
-    // 灼烧：无视护甲的持续伤害，对高血量目标收益最高，对残血小兵则是溢出。
-    { id: "embermage", name: "灰烬法师", role: "持续伤害", talent: "灼烧", description: "攻击消耗 10 法力，使目标每秒受到 3.5 点灼烧伤害，持续 3 秒，无视护甲。", hp: 95, attack: 14, armor: 0, reach: 0.32, speed: 310, delay: 1.6, maxMana: 60, cost: 44,
-      burn: { cost: 10, dps: 3.5, duration: 3 } },
-    // 霜铠：把法力换成一层可吸收的护盾，血量不变但等效承伤变高，护盾耗尽会提前消失。
-    { id: "frostguard", name: "霜铠卫士", role: "护盾前排", talent: "霜铠", description: "每 12 秒消耗 20 法力，获得可吸收 57 点伤害的霜铠。", hp: 190, attack: 10, armor: 3, reach: 0.07, speed: 275, delay: 1.55, maxMana: 55, cost: 42,
-      guardian: { cost: 20, absorb: 57, cooldown: 12 } },
-    // 连锁闪电：只对靠近主目标的敌人弹射，单点阵形收益为零，是对密集敌群的特化。
-    { id: "stormlancer", name: "雷矛手", role: "连锁射手", talent: "连锁闪电", description: "攻击消耗 14 法力，闪电弹射至多 2 名附近敌人，每跳伤害衰减 40%。", hp: 99, attack: 13, armor: 0, reach: 0.34, speed: 320, delay: 1.7, maxMana: 50, cost: 44,
-      chain: { cost: 14, jumps: 2, decay: 0.4, radius: 0.18 } },
-    // 兽族步兵：初级前排，生命/攻击/护甲三项全面高于铁卫步兵，代价是攻速更慢、造价更高。
-    // 没有法力上限，所以 maxMana 填 0——面板不会画一条永远满的假蓝条，也不吃"北境军粮"科技。
-    { id: "grunt", name: "兽族步兵", role: "兽族前排", talent: "蛮力", description: "生命、攻击与护甲都高于铁卫步兵，代价是攻速更慢、造价更高。", hp: 195, attack: 11, armor: 4, reach: 0.07, speed: 265, delay: 1.7, maxMana: 0, cost: 45 },
-    // 兽族萨满：中级辅助，5 秒冷却的嗜血术给附近友军加攻速。
-    // 攻速走 buff 的 haste 字段，结算在 act() 设置攻击间隔那一行：delay / (1 + haste)。
-    // manaRegen 压到 2（默认 3），否则 5 秒冷却配 3/秒回蓝会让嗜血术接近常驻，团队增益过强。
-    { id: "bloodshaman", name: "兽族萨满", role: "嗜血辅助", talent: "嗜血术", description: "消耗 40 法力，使 350 范围内友军攻击速度提高 25%，持续 4 秒。", hp: 140, attack: 14, armor: 0, reach: 0.32, speed: 305, delay: 1.75, maxMana: 80, cost: 58, manaRegen: 2,
-      skill: {
-        name: "嗜血术", cost: 40, cooldown: 5, radius: 0.35, requireCombat: true,
-        buff: { id: "bloodlust", name: "嗜血术", icon: "haste", duration: 4, haste: 0.25, detail: "攻击速度 +25%" }
-      } }
-  );
-  // 精英技能沿用治疗/增益结构，并可附带范围伤害或控制。
-  elites.push(
-    { id: "paladin", name: "圣骑士", role: "治疗坦克", elite: true, talent: "圣光守护", description: "消耗 50 法力，为 300 范围友军治疗 18% 最大生命并提高 3 防御，持续 4 秒。", hp: 243, attack: 14, armor: 4, reach: 0.08, speed: 290, delay: 1.65, maxMana: 90, cost: 80,
-      skill: { name: "圣光守护", cost: 50, cooldown: 8, radius: 0.30, heal: 0.18, buff: { id: "devotion", name: "虔诚护佑", duration: 4, armor: 3, detail: "防御 +3" } } },
-    { id: "archmage", name: "大法师", role: "范围法术", elite: true, talent: "奥术风暴", description: "消耗 60 法力，对 420 范围敌军造成 24 伤害，并提高附近友军 10% 攻击，持续 5 秒。", hp: 144, attack: 18, armor: 0, reach: 0.35, speed: 300, delay: 1.8, maxMana: 110, cost: 82,
-      skill: { name: "奥术风暴", cost: 60, cooldown: 8, radius: 0.42, heal: 0, damage: 24, buff: { id: "arcane", name: "奥术激励", duration: 5, attack: 0.1, detail: "攻击 +10%" } } },
-    { id: "mountainking", name: "山丘之王", role: "近战控制", elite: true, talent: "雷霆一击", description: "消耗 45 法力，对 180 范围敌军造成 25 伤害并眩晕 1 秒，自身获得 3 防御，持续 4 秒。", hp: 277, attack: 20, armor: 4, reach: 0.07, speed: 270, delay: 1.8, maxMana: 85, cost: 89,
-      skill: { name: "雷霆一击", selfBuff: true, cost: 45, cooldown: 8, radius: 0.18, heal: 0, damage: 25, stun: 1, buff: { id: "thunder", name: "雷霆护体", duration: 4, armor: 3, detail: "防御 +3" } } }
-  );
-  const definitions = Object.fromEntries([...units, ...elites, champion, ...enemies].map(unit => [unit.id, unit]));
-  const talents = [
-    { id: "treasury", name: "王室津贴", description: "每波结算额外获得 12 金币。" },
-    { id: "vigor", name: "北境之血", description: "全体友军最大生命提高 18%。" },
-    { id: "fury", name: "战歌回响", description: "全体友军攻击提高 12%。" }
-  ];
-  // 商店里的科技：只做永久增益。
-  const techs = [
-    { id: "steel", name: "精钢武装", category: "装备科技", description: "每级使全体友军攻击提高 12%。", cost: 40, max: 3 },
-    { id: "doctrine", name: "联盟军制", category: "种族科技", description: "每级使全体友军生命提高 20%、攻击提高 5%。", cost: 46, max: 3 },
-    { id: "blizzard", name: "暴风雪", category: "战术科技", description: "每 5 秒对所有敌军造成每级 8 点法术伤害。", cost: 56, max: 3 },
-    { id: "ration", name: "北境军粮", category: "后勤科技", description: "每级使全体友军战斗中法力回复提高 1 点/秒。", cost: 38, max: 2 }
-  ];
-  // 一次远征包含三个五步章节。分支按需生成，保存已走路径，避免构建指数增长的整棵树。
-  const ROUTE_STEPS = 15;
-  const routeThemes = [
-    { id: "wolf", name: "霜牙兽径", description: "高速兽群夹击，注意保护后排。", types: ["wolf", "raider"] },
-    { id: "shaman", name: "巫火遗迹", description: "远程巫师聚集，尽快接近法术阵线。", types: ["shaman", "raider"] },
-    { id: "brute", name: "铁甲山道", description: "重甲蛮兵挡路，需要集中火力破阵。", types: ["brute", "raider"] },
-    { id: "raider", name: "掠兵营地", description: "成群步兵据守，范围攻击能压制密集敌人。", types: ["raider", "wolf", "shaman"] },
-    { id: "mixed", name: "冰封峡谷", description: "重装与远程混编，考验前后排配合。", types: ["brute", "shaman", "wolf"] }
-  ];
+  // ---- 数据层 ----
+  // 全部可调数值都在 game-data.js 里，本文件只负责流程与结算。
+  // 浏览器优先读取后台管理系统写入 localStorage 的覆盖数据（保存后刷新页面即生效），
+  // 没有覆盖时用 game-data.js；Node 直接 require 本文件时没有 localStorage，会自动加载同目录的数据文件。
+  const DATA_KEY = "frostwatch:data:v1";
 
-  const REROLL_COST = 10;
-  const MAX_SELECTION = 12;
-  const MANA_REGEN = 3;
-  // 天赋不再是白送的，每次触发都要扣法力；法力打完就只剩平A。
-  const TALENT_COST = { guard: 6, archer: 8, priest: 20, mage: 14, knight: 18, gunner: 9 };
-  const STARTING = [["sister", 1], ["guard", 2], ["archer", 2], ["priest", 1]];
+  function fileData() {
+    if (global.FrostData) return global.FrostData;
+    if (typeof require === "function") {
+      require("./game-data.js");
+      return globalThis.FrostData;
+    }
+    return null;
+  }
+
+  function loadData() {
+    const base = fileData();
+    let stored = null;
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(DATA_KEY);
+      stored = raw ? JSON.parse(raw) : null;
+    } catch (error) {
+      stored = null; // 隐私模式或禁用存储时静默退回文件数据
+    }
+    if (!base) throw new Error("找不到 game-data.js：请确认它先于 engine.js 加载。");
+    // 覆盖数据只顶掉它自己带的字段，缺项继续用文件里的默认值，兼容旧版本后台导出。
+    return stored && Array.isArray(stored.units) ? Object.assign({}, base, stored) : base;
+  }
+
+  const DATA = loadData();
+  const units = DATA.units;
+  const elites = DATA.elites;
+  const champion = DATA.champion;
+  const enemies = DATA.enemies;
+  const definitions = Object.fromEntries([...units, ...elites, champion, ...enemies].map(unit => [unit.id, unit]));
+  // 技能库：兵种的 skill 字段存技能 id（也兼容旧版内联对象，直接返回对象本身）。
+  const skills = DATA.skills || [];
+  const skillLibrary = Object.fromEntries(skills.map(skill => [skill.id, skill]));
+  function skillOf(type) {
+    const def = definitions[type];
+    if (!def || !def.skill) return null;
+    return typeof def.skill === "string" ? skillLibrary[def.skill] || null : def.skill;
+  }
+  const talents = DATA.talents;
+  const techs = DATA.techs;
+  const routeThemes = DATA.routeThemes;
+
+  // 兜底默认值：后台漏填字段时游戏仍能跑起来，数值与 game-data.js 保持一致。
+  const CONFIG = Object.assign({
+    routeSteps: 15, rerollCost: 10, maxSelection: 12, manaRegen: 3,
+    startGold: 60, fortHp: 100, battleLimit: 65, branchCount: 3, starting: []
+  }, DATA.config);
+  const SHOP = Object.assign({
+    troopSlots: 3, supportSlots: 2, techPriceStep: 20, supplyCost: 32, supplyHeal: 0.35, supplyMana: 40
+  }, DATA.shop);
+  const ROUTE = Object.assign({
+    strongholdEvery: 5, normalBase: 3, normalPerDepth: 0.55, strongholdBase: 8, strongholdPerDepth: 0.9,
+    randomExtra: 3, eliteFromDepth: 3, eliteChance: 0.35, strongholdEliteShare: 0.25,
+    hpPerDepth: 0.06, eliteHp: 1.65, eliteAttack: 1.2, eliteArmor: 1,
+    rewardBase: 55, rewardPerDepth: 15, strongholdReward: 35
+  }, DATA.route);
+
+  const ROUTE_STEPS = CONFIG.routeSteps;
+  const REROLL_COST = CONFIG.rerollCost;
+  const MAX_SELECTION = CONFIG.maxSelection;
+  const MANA_REGEN = CONFIG.manaRegen;
+  const TALENT_COST = DATA.talentCost || {};
+  const STARTING = CONFIG.starting;
+
+  // 天赋与科技的增益也来自数据文件，查不到就退回改造前的默认值。
+  function talentNumber(id, key, fallback) {
+    const talent = talents.find(item => item.id === id);
+    return talent && talent.effect && Number.isFinite(talent.effect[key]) ? talent.effect[key] : fallback;
+  }
+  function techNumber(id, key, fallback) {
+    const tech = techs.find(item => item.id === id);
+    return tech && tech.effect && Number.isFinite(tech.effect[key]) ? tech.effect[key] : fallback;
+  }
+
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
   function create(options = {}) {
@@ -125,7 +90,7 @@
       return seed / 4294967296;
     }
     const state = {
-      phase: "prep", wave: 1, maxWaves: ROUTE_STEPS, gold: 60, fortHp: 100, maxFortHp: 100,
+      phase: "prep", wave: 1, maxWaves: ROUTE_STEPS, gold: CONFIG.startGold, fortHp: CONFIG.fortHp, maxFortHp: CONFIG.fortHp,
       talent: talents[Math.floor(random() * talents.length)],
       // roster 是常驻部队：每个单位有自己的血量和法力，打完一波不会回满，阵亡就永久移除。
       roster: [], fallen: 0, tech: Object.fromEntries(techs.map(item => [item.id, 0])),
@@ -156,13 +121,16 @@
 
     // 节点在生成时确定全部敌人和奖励，查看预告、切标签或刷新商店不会重新抽怪。
     function makeRoute(depth, theme, parentId) {
-      const stronghold = depth % 5 === 0;
-      const total = (stronghold ? 8 : 3) + Math.floor(depth * (stronghold ? 0.9 : 0.55)) + Math.floor(random() * 3);
+      // 关卡怪物数量与成长全部读 ROUTE：普通节点与攻坚节点各有一套基数 + 每深度增量。
+      const stronghold = ROUTE.strongholdEvery > 0 && depth % ROUTE.strongholdEvery === 0;
+      const total = (stronghold ? ROUTE.strongholdBase : ROUTE.normalBase) +
+        Math.floor(depth * (stronghold ? ROUTE.strongholdPerDepth : ROUTE.normalPerDepth)) +
+        Math.floor(random() * Math.max(1, ROUTE.randomExtra));
       const groups = new Map();
       for (let i = 0; i < total; i++) {
         const type = i < theme.types.length ? theme.types[i] : theme.types[Math.floor(random() * theme.types.length)];
-        // 攻坚节点必定出现精英，普通节点从第 3 步开始随机混入少量精英。
-        const elite = stronghold ? i < Math.ceil(total * 0.25) : depth >= 3 && i === 0 && random() < 0.35;
+        // 攻坚节点必定出现精英，普通节点从指定深度开始随机混入少量精英。
+        const elite = stronghold ? i < Math.ceil(total * ROUTE.strongholdEliteShare) : depth >= ROUTE.eliteFromDepth && i === 0 && random() < ROUTE.eliteChance;
         const key = type + (elite ? "-elite" : "");
         const group = groups.get(key) || { id: type, elite, name: (elite ? "精英·" : "") + definitions[type].name, count: 0 };
         group.count++; groups.set(key, group);
@@ -173,17 +141,19 @@
         description: theme.description + (stronghold ? " 大量敌军与精英驻守。" : ""),
         enemies: [...groups.values()], count: total,
         eliteCount: [...groups.values()].filter(group => group.elite).reduce((sum, group) => sum + group.count, 0),
-        scale: 1 + (depth - 1) * 0.06,
-        reward: 55 + depth * 15 + (stronghold ? 35 : 0)
+        // 强度与精英倍率在生成节点时快照，战斗中改后台数据不会让同一场敌人前后不一致。
+        scale: 1 + (depth - 1) * ROUTE.hpPerDepth,
+        eliteScale: { hp: ROUTE.eliteHp, attack: ROUTE.eliteAttack, armor: ROUTE.eliteArmor },
+        reward: ROUTE.rewardBase + depth * ROUTE.rewardPerDepth + (stronghold ? ROUTE.strongholdReward : 0)
       };
     }
 
     function preview() {
-      return { ...state.route, reward: state.route.reward + (state.talent.id === "treasury" ? 12 : 0) };
+      return { ...state.route, reward: state.route.reward + (state.talent.id === "treasury" ? talentNumber("treasury", "gold", 12) : 0) };
     }
 
     function prepareBranches() {
-      state.routeChoices = shuffle(routeThemes).slice(0, 3)
+      state.routeChoices = shuffle(routeThemes).slice(0, Math.max(1, CONFIG.branchCount))
         .map(theme => makeRoute(state.wave + 1, theme, state.route.id));
     }
 
@@ -191,13 +161,14 @@
     function statsOf(unit) {
       const def = definitions[unit.type];
       const doctrine = state.tech.doctrine || 0;
-      const vigor = state.talent.id === "vigor" ? 0.18 : 0;
-      const fury = state.talent.id === "fury" ? 0.12 : 0;
+      const steel = state.tech.steel || 0;
+      const vigor = state.talent.id === "vigor" ? talentNumber("vigor", "hp", 0.18) : 0;
+      const fury = state.talent.id === "fury" ? talentNumber("fury", "attack", 0.12) : 0;
       return {
-        maxHp: Math.round(def.hp * (1 + 0.2 * doctrine + vigor)),
+        maxHp: Math.round(def.hp * (1 + techNumber("doctrine", "hp", 0.2) * doctrine + vigor)),
         maxMana: def.maxMana || 0,
         armor: def.armor ?? 0,
-        attack: def.attack * (1 + 0.05 * doctrine + 0.12 * (state.tech.steel || 0) + fury)
+        attack: def.attack * (1 + techNumber("doctrine", "attack", 0.05) * doctrine + techNumber("steel", "attack", 0.12) * steel + fury)
       };
     }
 
@@ -247,14 +218,14 @@
     // 固定保留三个随机兵种货位，再提供两个科技/补给货位。
     // 每轮对完整兵种池洗牌，同一批不重复，下一次刷新仍可招募同种精英。
     function refreshOffers() {
-      const troops = shuffle([...units, ...elites, champion]).slice(0, 3)
+      const troops = shuffle([...units, ...elites, champion]).slice(0, Math.max(1, SHOP.troopSlots))
         .map(unit => ({ kind: "troop", type: unit.id, count: 1, cost: troopCost(unit.id) }));
       const support = techs.filter(tech => (state.tech[tech.id] || 0) < tech.max)
-        .map(tech => ({ kind: "tech", id: tech.id, cost: tech.cost + (state.tech[tech.id] || 0) * 20 }));
+        .map(tech => ({ kind: "tech", id: tech.id, cost: tech.cost + (state.tech[tech.id] || 0) * SHOP.techPriceStep }));
       if (state.roster.some(unit => unit.hp < statsOf(unit).maxHp || unit.mana < statsOf(unit).maxMana)) {
-        support.push({ kind: "supply", cost: 32 });
+        support.push({ kind: "supply", cost: SHOP.supplyCost });
       }
-      state.offers = [...troops, ...shuffle(support).slice(0, 2)]
+      state.offers = [...troops, ...shuffle(support).slice(0, Math.max(0, SHOP.supportSlots))]
         .map((offer, index) => ({ ...offer, index, sold: false }));
       state.shopRefreshes++;
     }
@@ -319,17 +290,20 @@
         for (let i = 0; i < group.count; i++) sides[unit.reach < 0.2 ? 0 : 1].push({ ...unit, encounterElite: group.elite });
       }
       const waveScale = state.route.scale;
+      const eliteScale = state.route.eliteScale || { hp: ROUTE.eliteHp, attack: ROUTE.eliteAttack, armor: ROUTE.eliteArmor };
       sides.forEach((group, back) => group.forEach((unit, index) => {
         const rows = Math.min(6, group.length);
         const rank = Math.floor(index / rows);
         const homeX = 0.74 + back * 0.13 + rank * 0.052;
-        const hp = Math.round(unit.hp * waveScale * (unit.encounterElite ? 1.65 : 1));
+        const hp = Math.round(unit.hp * waveScale * (unit.encounterElite ? eliteScale.hp : 1));
+        // 敌军的法力池也来自兵种数据：巫师带 blue bar，普通近战 maxMana 缺省为 0。
+        const mana = unit.startMana ?? (unit.maxMana || 0);
         state.actors.push({
           id: "foe-" + back + "-" + index, team: "enemy", type: unit.id, elite: !!unit.encounterElite, name: (unit.encounterElite ? "精英·" : "") + unit.name,
           x: homeX + (index % 2) * 0.016,
           y: 0.45 + 0.4 * ((index % rows) + 0.5) / rows + rank * 0.018,
-          hp, maxHp: hp, mana: unit.id === "shaman" ? 90 : 0, maxMana: unit.id === "shaman" ? 90 : 0,
-          attack: unit.attack * waveScale * (unit.encounterElite ? 1.2 : 1), armor: (unit.armor ?? 0) + (unit.encounterElite ? 1 : 0), attackFlash: 0, hitFlash: 0,
+          hp, maxHp: hp, mana, maxMana: mana,
+          attack: unit.attack * waveScale * (unit.encounterElite ? eliteScale.attack : 1), armor: (unit.armor ?? 0) + (unit.encounterElite ? eliteScale.armor : 0), attackFlash: 0, hitFlash: 0,
           cooldown: 0.15 + (index % 4) * 0.13, skillCooldown: 0, shieldTimer: 0, healTimer: 0, strikes: 0, order: null, buffs: []
         });
       }));
@@ -459,8 +433,8 @@
       else if (offer.kind === "supply") {
         for (const unit of state.roster) {
           const stats = statsOf(unit);
-          unit.hp = Math.min(stats.maxHp, unit.hp + Math.round(stats.maxHp * 0.35));
-          unit.mana = Math.min(stats.maxMana, unit.mana + 40);
+          unit.hp = Math.min(stats.maxHp, unit.hp + Math.round(stats.maxHp * SHOP.supplyHeal));
+          unit.mana = Math.min(stats.maxMana, unit.mana + SHOP.supplyMana);
         }
       }
       deploy();
@@ -474,7 +448,7 @@
       state.phase = "battle";
       state.elapsed = 0;
       state.result = null;
-      frostTimer = 5;
+      frostTimer = techNumber("blizzard", "interval", 5);
       remainder = 0;
       battleCount = preview().count;
       return true;
@@ -500,7 +474,11 @@
 
     function settle(leaks) {
       const kills = battleCount - leaks.length;
-      const damage = leaks.reduce((sum, unit) => sum + (unit.type === "warlord" ? 30 : unit.type === "brute" ? 9 : 5), 0);
+      // 漏敌扣血按兵种数据里的 leakDamage 结算，缺省 5 点。
+      const damage = leaks.reduce((sum, unit) => {
+        const def = definitions[unit.type];
+        return sum + (def && Number.isFinite(def.leakDamage) ? def.leakDamage : 5);
+      }, 0);
       state.fortHp = Math.max(0, state.fortHp - damage);
       const reward = state.fortHp > 0 ? preview().reward : 0;
       state.gold += reward;
@@ -532,7 +510,8 @@
     }
 
     function tryCastSkill(actor, allies, foes, unit) {
-      const skill = unit.skill;
+      const skill = skillOf(actor.type);
+      if (!skill) return;
       if (actor.skillCooldown > 0 || actor.mana < skill.cost) return;
 
       // 各技能等待能产生实际作用的时机。号令需要敌人近身，但光环可覆盖更远的友军。
@@ -571,7 +550,9 @@
       // 每段伤害先取整，再扣基础护甲与临时护甲，最后至少造成 1 点。
       // 若已达到最低伤害，盾墙无需再消耗法力。
       let damage = Math.round(amount) - armorOf(target);
-      if (damage > 1 && target.type === "guard" && spend(target, TALENT_COST.guard)) damage -= 3;
+      // 盾墙：兵种数据里的 block 是抵挡值，耗蓝读 talentCost。
+      const block = damage > 1 && definitions[target.type].block;
+      if (block && spend(target, TALENT_COST[target.type] || 0)) damage -= block;
       damage = Math.max(1, damage);
       // 霜铠先吸收，剩下的才进血量；完全吸收时血量不变，但仍算一次受击。
       if (target.buffs.length) damage = consumeShield(target, damage);
@@ -605,7 +586,6 @@
 
       // 普攻和主动技各有独立冷却；主动技可以在移动中触发。
       if (unit.skill) tryCastSkill(actor, allies, foes, unit);
-
       // 霜铠：只作用于自己，和普攻/技能互不占用冷却。法力不足时每帧重试，攒够就立刻套上。
       if (unit.guardian) {
         actor.shieldTimer = Math.max(0, actor.shieldTimer - dt);
@@ -626,19 +606,21 @@
         return;
       }
 
-      if (actor.type === "priest") {
+      // 治疗型兵种（牧师）读 unit.heal：每次治疗量、间隔与施法半径都在数据文件里。
+      if (unit.heal) {
         actor.healTimer -= dt;
         if (actor.healTimer <= 0) {
-          const injured = allies.filter(other => other.hp > 0 && other.hp < other.maxHp && distance(actor, other) <= 0.42);
+          const heal = unit.heal;
+          const cost = TALENT_COST[actor.type] || 0;
+          const injured = allies.filter(other => other.hp > 0 && other.hp < other.maxHp && distance(actor, other) <= (heal.radius || 0.42));
           injured.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
-          if (injured.length && actor.mana >= TALENT_COST.priest) {
+          if (injured.length && actor.mana >= cost) {
             const patient = injured[0];
-            actor.mana -= TALENT_COST.priest;
-            // 治疗量是固定值，必须跟着 1.9 倍血量一起放大，否则牧师会从"能奶住前排"退化成"聊胜于无"。
-            patient.hp = Math.min(patient.maxHp, patient.hp + 34);
+            actor.mana -= cost;
+            patient.hp = Math.min(patient.maxHp, patient.hp + heal.amount);
             effect("heal", actor, patient);
             actor.attackFlash = 0.2;
-            actor.healTimer = 3;
+            actor.healTimer = heal.interval || 3;
             return;
           }
         }
@@ -679,21 +661,32 @@
       actor.attackFlash = 0.26;
       actor.strikes++;
       let amount = attackOf(actor) * (0.92 + random() * 0.16);
-      if (actor.type === "knight" && actor.strikes === 1 && spend(actor, TALENT_COST.knight)) amount *= 2;
-      if (actor.type === "gunner" && (target.type === "brute" || target.type === "warlord") && spend(actor, TALENT_COST.gunner)) amount *= 1.5;
-      const projectile = { archer: "arrow", mage: "bolt", shaman: "bolt", priest: "bolt", gunner: "shell", mortar: "shell", sorceress: "bolt", archmage: "bolt", sister: "holy", embermage: "fire", stormlancer: "javelin", bloodshaman: "bolt" };
-      effect(projectile[actor.type] || "strike", actor, target);
+      // 兵种天赋的耗蓝统一取 talentCost，效果数值取兵种字段（charge / pierce）。
+      const cost = TALENT_COST[actor.type] || 0;
+      if (unit.charge && actor.strikes === 1 && spend(actor, cost)) amount *= unit.charge.mult;
+      if (unit.pierce && Array.isArray(unit.pierce.types) && unit.pierce.types.includes(target.type) && spend(actor, cost)) amount *= unit.pierce.mult;
+      effect(unit.projectile || "strike", actor, target);
       hurt(target, amount);
       // 命中才扣天赋法力；同名减速只刷新持续时间，不重复叠加。
-      if (unit.slow && target.hp > 0 && spend(actor, 12)) applyBuff(target, { id: "slow", name: "减速术", duration: 3, slow: unit.slow, detail: "移动速度 -" + Math.round(unit.slow * 100) + "%" });
-      if (actor.type === "breaker" && target.hp > 0 && target.mana > 0 && spend(actor, 8)) {
-        const burned = Math.min(15, target.mana);
+      // slow 支持对象写法（ratio / duration / cost），旧版的纯数字写法按默认值补齐。
+      const slow = typeof unit.slow === "number" ? { ratio: unit.slow, duration: 3, cost: 12 } : unit.slow;
+      if (slow && target.hp > 0 && spend(actor, slow.cost || 0)) {
+        applyBuff(target, { id: "slow", name: "减速术", duration: slow.duration, slow: slow.ratio, detail: "移动速度 -" + Math.round(slow.ratio * 100) + "%" });
+      }
+      if (unit.feedback && target.hp > 0 && target.mana > 0 && spend(actor, unit.feedback.cost || 0)) {
+        const burned = Math.min(unit.feedback.drain, target.mana);
         target.mana -= burned;
         hurt(target, burned);
       }
       if (unit.splash) {
-        for (const other of foes) {
-          if (other !== target && other.hp > 0 && distance(other, target) <= 0.14) hurt(other, amount * unit.splash);
+        // 溅射按目标周围半径结算；带 cost 的溅射（寒霜法师）要有命中目标才扣蓝。
+        const splash = unit.splash;
+        const splashCost = splash.cost ?? (TALENT_COST[actor.type] || 0);
+        if (!splashCost || actor.mana >= splashCost) {
+          const victims = foes.filter(other => other !== target && other.hp > 0 && distance(other, target) <= (splash.radius || 0.14));
+          if (victims.length && (!splashCost || spend(actor, splashCost))) {
+            for (const other of victims) hurt(other, amount * splash.ratio);
+          }
         }
       }
       // 灼烧挂在目标身上，由 battleStep 用 buff 的 dot 字段逐帧结算，跳过护甲。
@@ -735,15 +728,10 @@
       }
       // 修女靠攻击攒法力：每命中一次 +5，配合自身 2/s 的回蓝才有机会在战斗中放出赐福。
       if (unit.manaGain && actor.maxMana > 0) actor.mana = Math.min(actor.maxMana, actor.mana + unit.manaGain);
-      if (actor.type === "archer" && actor.strikes % 3 === 0 && target.hp > 0 && spend(actor, TALENT_COST.archer)) {
+      // 连珠箭：每第 N 次攻击追加一箭，间隔与比例都在数据文件里。
+      if (unit.volley && actor.strikes % unit.volley.every === 0 && target.hp > 0 && spend(actor, cost)) {
         effect("arrow", {x: actor.x, y: actor.y + 0.018}, target);
-        hurt(target, amount * 0.7);
-      }
-      if (actor.type === "mage" && actor.mana >= TALENT_COST.mage) {
-        const nearby = foes.filter(other => other !== target && other.hp > 0 && distance(other, target) <= 0.13);
-        if (nearby.length && spend(actor, TALENT_COST.mage)) {
-          for (const other of nearby) hurt(other, amount * 0.5);
-        }
+        hurt(target, amount * unit.volley.ratio);
       }
     }
 
@@ -754,7 +742,8 @@
       // 顺序很关键：先结算持续伤害与 buff 倒计时，再按存活情况分桶，
       // 这样被灼烧烧死的单位不会进入 foes 列表，也不会再被当成目标。
       const allies = [], foes = [];
-      const ration = state.tech.ration || 0;
+      // 军粮科技每级加的回蓝与暴风雪的伤害/间隔都来自科技数据。
+      const ration = (state.tech.ration || 0) * techNumber("ration", "manaRegen", 1);
       for (const actor of state.actors) {
         actor.hitFlash = Math.max(0, actor.hitFlash - dt);
         actor.attackFlash = Math.max(0, actor.attackFlash - dt);
@@ -781,16 +770,16 @@
           (actor.team === "ally" ? allies : foes).push(actor);
         }
       }
-      if (!foes.length || !allies.length || state.elapsed >= 65) { settle(foes); return; }
+      if (!foes.length || !allies.length || state.elapsed >= CONFIG.battleLimit) { settle(foes); return; }
       if (state.tech.blizzard) {
         frostTimer -= dt;
         if (frostTimer <= 0) {
-          // 每跳伤害同样是固定值：科技升级只乘等级，不会跟着单位攻击一起缩放，改血量时要一起改。
+          // 每跳伤害取科技数据里的 damage，只乘等级，不跟随单位攻击成长。
           for (const target of foes) {
-            hurt(target, 8 * state.tech.blizzard);
+            hurt(target, techNumber("blizzard", "damage", 8) * state.tech.blizzard);
             effect("frost", {x: target.x + 0.025, y: target.y - 0.1}, target);
           }
-          frostTimer += 5;
+          frostTimer += techNumber("blizzard", "interval", 5);
         }
       }
       for (const actor of allies) act(actor, allies, foes, dt);
@@ -820,6 +809,6 @@
   }
 
   global.FrostGame = {
-    create, units, elites, enemies, champion, definitions, talents, techs, ROUTE_STEPS, MAX_SELECTION, REROLL_COST
+    create, units, elites, enemies, champion, definitions, talents, techs, skills, skillOf, ROUTE_STEPS, MAX_SELECTION, REROLL_COST
   };
 })(typeof window === "undefined" ? globalThis : window);

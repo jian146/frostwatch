@@ -53,7 +53,7 @@
   };
   const techIcons = { steel: "swords", doctrine: "castle", blizzard: "snow", ration: "heart" };
   const talentIcons = {treasury:"coins", vigor:"heart", fury:"swords"};
-  const phaseNames = {prep:"备战阶段", battle:"交战中", result:"战斗结算", won:"战役胜利", lost:"要塞失守"};
+  const phaseNames = {augment:"选择天赋", node:"路线事件", prep:"备战阶段", battle:"交战中", result:"战斗结算", won:"战役胜利", lost:"要塞失守"};
   const teamNames = {ally:"联盟守军", enemy:"入侵敌军"};
   const commands = [
     { id: "move", label: "移动", key: "M", icon: "move" },
@@ -126,24 +126,87 @@
     const hasMana = stats.maxMana > 0;
     const manaRatio = hasMana ? Math.max(0, Math.min(1, unit.mana / stats.maxMana)) : 0;
     return '<button class="rm' + (def.elite ? " elite" : "") + '" data-uid="' + unit.uid + '" title="' + def.name + ' · 生命 ' + Math.round(unit.hp) + ' / ' + stats.maxHp +
-      ' · 法力 ' + Math.round(unit.mana) + ' / ' + stats.maxMana + '">' +
+      ' · '+identity(def)+' · 法力 ' + Math.round(unit.mana) + ' / ' + stats.maxMana + '">' +
       '<span class="rm-face" style="' + portraitStyle(unit) + '"></span>' +
-      '<span class="rm-copy"><b>' + def.name + '</b>' +
+      '<span class="rm-copy"><b>' + def.name + '</b><small>'+identity(def)+'</small>' +
         '<span class="rm-bar"><i class="' + (ratio < 0.35 ? "low" : "") + '" style="width:' + (ratio * 100) + '%"></i></span>' +
         (hasMana ? '<span class="rm-bar mana"><i style="width:' + (manaRatio * 100) + '%"></i></span>' : '') +
         '<span class="rm-num">' + Math.round(unit.hp) + ' / ' + stats.maxHp + '</span>' +
       '</span></button>';
   }
+  function gearQuality(id) {
+    return FrostGame.equipmentQualities.find((quality) => quality.id === id);
+  }
+  function drawArmory() {
+    const state = game.state;
+    const previous = $("gear-owner").value;
+    $("gear-owner").innerHTML = state.roster
+      .map(
+        (unit) =>
+          '<option value="' +
+          unit.uid +
+          '">' +
+          FrostGame.definitions[unit.type].name +
+          " · " +
+          unit.uid +
+          "</option>",
+      )
+      .join("");
+    if (state.roster.some((unit) => unit.uid === previous)) $("gear-owner").value = previous;
+    $("gear-owner").disabled = state.phase !== "prep";
+    $("armory").innerHTML =
+      state.inventory
+        .map((copy) => {
+          const item = FrostGame.equipment.find((item) => item.id === copy.type);
+          const quality = gearQuality(item.quality);
+          const owner = state.roster.find((unit) => unit.uid === copy.owner);
+          const label = owner ? FrostGame.definitions[owner.type].name + " · " + owner.uid : "仓库";
+          return (
+            '<article class="gear-card" style="--quality:' +
+            quality.color +
+            '"><header>' +
+            icon(item.icon) +
+            "<div><small>" +
+            quality.name +
+            " · " +
+            item.type +
+            "</small><h3>" +
+            item.name +
+            "</h3></div></header><p>" +
+            item.description +
+            "</p><small>当前归属 · " +
+            label +
+            '</small><div class="gear-actions"><button data-equip="' +
+            copy.uid +
+            '" ' +
+            (state.phase !== "prep" || !state.roster.length ? "disabled" : "") +
+            ">穿戴给所选单位</button>" +
+            (owner
+              ? '<button data-unequip="' +
+                copy.uid +
+                '" ' +
+                (state.phase !== "prep" ? "disabled" : "") +
+                ">卸下</button>"
+              : "") +
+            "</div></article>"
+          );
+        })
+        .join("") || '<p class="empty-roster">战斗掉落与商店购买的装备会收进这里。</p>';
+  }
+
   function offerCard(offer) {
     const s = game.state;
     const affordable = s.gold >= offer.cost;
     let iconName = "shop", title = "", meta = "", text = "";
-    if (offer.kind === "troop") {
+    if (offer.kind === "equipment") {
+      const item = FrostGame.equipment.find(item => item.id === offer.type);
+      iconName=item.icon; title=item.name; meta=gearQuality(item.quality).name+"装备 · "+item.type; text=item.description;
+    } else if (offer.kind === "troop") {
       const def = FrostGame.definitions[offer.type];
       iconName = def.icon || roles[offer.type] || "swords";
       title = def.name;
       meta = (def.elite ? "精英兵种" : "普通兵种") + " · 招募 " + offer.count + " 名";
-      text = def.role + " · 基础生命 " + def.hp + " · 攻击 " + def.attack + " · 护甲 " + (def.armor ?? 0) + " · 移动 " + def.speed + "。" + def.talent + "：" + def.description;
+      text = identity(def) + " · " + def.role + " · 基础生命 " + def.hp + " · 攻击 " + def.attack + " · 护甲 " + (def.armor ?? 0) + " · 移动 " + def.speed + "。" + def.talent + "：" + def.description;
     } else if (offer.kind === "tech") {
       const tech = FrostGame.techs.find(item => item.id === offer.id);
       const level = s.tech[offer.id] || 0;
@@ -155,11 +218,13 @@
       iconName = "heart";
       title = "战地补给";
       meta = "补给 · 即时生效";
-      text = "全体友军回复 35% 最大生命，法力 +40。补给的代价是挤掉一件装备。";
+      text = "全体友军回复 35% 最大生命，法力 +40。";
     }
     const label = offer.sold ? "已售出" : !affordable ? offer.cost + " 金币 · 金币不足" :
-      offer.kind === "troop" ? "招募 · " + offer.cost + " 金币" : offer.kind === "tech" ? "升级 · " + offer.cost + " 金币" : "补给 · " + offer.cost + " 金币";
-    return '<article class="item"><header>' + icon(iconName) + '<div><small>' + meta + '</small><h3>' + title + '</h3></div></header>' +
+      offer.kind === "equipment" ? "购买 · " + offer.cost + " 金币" : offer.kind === "troop" ? "招募 · " + offer.cost + " 金币" : offer.kind === "tech" ? "升级 · " + offer.cost + " 金币" : "补给 · " + offer.cost + " 金币";
+    const quality = offer.kind === "equipment" ? gearQuality(FrostGame.equipment.find(item => item.id === offer.type).quality) : null;
+    const qualityStyle = quality ? ' style="--quality:' + quality.color + '"' : "";
+    return '<article class="item' + (quality ? ' equipment-offer' : '') + '"' + qualityStyle + '><header>' + icon(iconName) + '<div><small>' + meta + '</small><h3>' + title + '</h3></div></header>' +
       '<p>' + text + '</p><button class="buy" data-offer="' + offer.index + '" ' +
       (offer.sold || !affordable || s.phase !== "prep" ? "disabled" : "") + '>' + label + '</button></article>';
   }
@@ -221,12 +286,14 @@
     const rows = [
       ["攻击", attackNow, "当前单次普攻伤害，含生效中的攻击加成", attackBuffed],
       ["护甲", armorNow, "每点护甲使每段伤害减少 1，单段至少造成 1 点伤害", armorNow > primary.armor],
-      ["攻速", unit.delay.toFixed(2) + "s", "两次攻击之间的间隔", false],
+      ["攻速", game.attackInterval(primary).toFixed(2) + "s", "两次攻击之间的实际间隔，含羁绊与天赋", game.attackInterval(primary) < unit.delay],
       ["射程", unit.reach < 0.2 ? "近战" : Math.round(unit.reach * 1000),
         unit.reach < 0.2 ? "需要贴身才能攻击" : "攻击距离，1000 相当于一个战场宽度", false],
-      ["移动", unit.speed, "移动速度，数值越高走得越快", false]
+      ["移动", Math.round(game.speedOf(primary)), "实际移动速度，含羁绊与天赋", game.speedOf(primary) > unit.speed]
     ];
     rows.push(["指令", orderLabel(primary), "当前执行中的指令", false]);
+    const wornGear=game.gearFor(primary.id);
+    if(wornGear.length) rows.push(["装备",wornGear.length+" / "+FrostGame.equipmentConfig.slots,wornGear.map(item=>item.name+" · "+item.description).join("\n"),false]);
     const stats = rows.map(([label, value, tip, up]) =>
       '<span title="' + tip + '"><i>' + label + '</i><b' + (up ? ' class="up"' : '') + '>' + value + '</b></span>').join("");
     const buffs = primary.buffs || [];
@@ -241,9 +308,15 @@
         ' title="' + command.label + " (" + command.key + ")" + (hint ? " · " + hint : "") + '">' +
         '<span class="cmd-key">' + command.key + '</span>' + icon(command.icon) + '<em>' + command.label + '</em></button>';
     }).join("");
+    // 兵种特性已经统一成技能：面板把技能库里分配到的条目汇总进"技能"提示。
+    const assignedSkills = (Array.isArray(unit.skills) ? unit.skills : [])
+      .map(id => (FrostGame.skills || []).find(skill => skill.id === id)).filter(Boolean);
+    const skillTip = assignedSkills.length
+      ? assignedSkills.map(skill => skill.name + "：" + (skill.description || "")).join(" ")
+      : (unit.talent || "无") + "：" + (unit.description || "");
     const passives = [
-      { icon: "spark", label: "天赋", tip: (unit.talent || "无") + "：" + (unit.description || "") },
-      { icon: allied ? "shield" : "skull", label: "兵种", tip: (unit.role || teamNames[primary.team]) + " · 生命 " + primary.maxHp + " · 攻击 " + Math.round(primary.attack) }
+      { icon: "spark", label: "技能", tip: skillTip },
+      { icon: allied ? "shield" : "skull", label: "兵种", tip: identity(unit)+" · "+(unit.role || teamNames[primary.team]) + " · 生命 " + primary.maxHp + " · 攻击 " + Math.round(primary.attack) }
     ].map(item => '<div class="cmd passive" title="' + item.tip + '">' + icon(item.icon) + '<em>' + item.label + '</em></div>').join("");
     // 技能在数据里是技能库 id，统一通过引擎解析，后台换绑技能后这里跟着变。
     const skill = FrostGame.skillOf(primary.type);
@@ -258,7 +331,7 @@
             '<em data-hp-text>' + Math.max(0, Math.round(primary.hp)) + " / " + primary.maxHp + '</em></div>' +
           (primary.maxMana > 0 ? '<div class="c-mp" title="' + (skill ?
             skill.name + ' · 消耗 ' + skill.cost + ' 法力 · 冷却 ' + skill.cooldown + ' 秒。' + unit.description :
-            "法力：天赋触发时消耗，战斗中缓慢回复") + '"><b style="width:' + (manaRatio * 100) + '%"></b>' +
+            "法力：技能触发时消耗，战斗中缓慢回复") + '"><b style="width:' + (manaRatio * 100) + '%"></b>' +
             '<em>' + Math.round(primary.mana) + " / " + primary.maxMana + '</em></div>' : '') +
         '</div>' +
         '<div class="c-stats">' + stats + '</div>' + buffRow +
@@ -314,46 +387,187 @@
   }
   // 全量重绘资源栏、名册、商店和结算层。这些都是几十个节点的小结构，
   // 直接重建比写 diff 更省心；战场画面不走这里，交给 field.update 增量绘制。
+  function effectText(effect) {
+    const names = {
+      hp: "生命",
+      attack: "攻击",
+      armor: "护甲",
+      haste: "攻速",
+      speed: "移速",
+      manaRegen: "每秒回蓝",
+      healing: "治疗效果",
+    };
+    return Object.entries(effect)
+      .map(
+        ([key, value]) =>
+          (names[key] || key) +
+          " +" +
+          (["armor", "manaRegen"].includes(key) ? value : Math.round(value * 100) + "%"),
+      )
+      .join(" · ");
+  }
+  function identity(unit) {
+    return [unit.profession, unit.faction]
+      .map((id) => FrostGame.bonds.find((bond) => bond.id === id)?.name || id || "未分类")
+      .join(" · ");
+  }
+  function routeText(route) {
+    if (!route.count) return "功能节点 · " + route.description;
+    return (
+      route.enemies.map((e) => e.name + " ×" + e.count).join(" / ") +
+      " · 奖励 " +
+      (route.reward + game.state.talents.reduce((n, t) => n + (t.effect.gold || 0), 0)) +
+      " 金币"
+    );
+  }
   function drawRoutes() {
     const s = game.state;
     $("route-total").textContent = " / " + s.maxWaves;
-    $("route-status").textContent = s.phase === "result" ? "选择分支，进入下一步" : "每 5 步军团攻坚";
-    $("route-history").innerHTML = s.routeHistory.map((route, index) =>
-      '<span class="route-node ' + (route.stronghold ? 'stronghold ' : '') + (index === s.routeHistory.length - 1 ? 'current' : '') + '">' +
-      route.depth + ' · ' + route.name + '</span>').join('<span class="route-link" aria-hidden="true">—</span>');
-    // 只允许选择本次结算生成的子节点，已走路径始终保留，选择后由引擎刷新一次商店。
+    $("route-status").textContent = s.phase === "result" ? "选择分支，规划成长" : "每 5 步军团攻坚";
+    $("route-history").innerHTML = s.routeHistory
+      .map(
+        (route, index) =>
+          '<span class="route-node ' +
+          (route.stronghold ? "stronghold " : "") +
+          (index === s.routeHistory.length - 1 ? "current" : "") +
+          '">' +
+          route.depth +
+          " · " +
+          route.name +
+          "</span>",
+      )
+      .join('<span class="route-link" aria-hidden="true">—</span>');
     $("route-choices").hidden = s.phase !== "result";
-    $("route-choices").innerHTML = s.routeChoices.map(route =>
-      '<button class="route-choice" data-route="' + route.id + '"><strong>第 ' + route.depth + ' 步 · ' + route.name +
-      '</strong><span>' + route.description + '</span><span>' + route.enemies.map(e => e.name + ' ×' + e.count).join(' / ') +
-      '</span><small>' + route.count + ' 敌军 · 精英 ' + route.eliteCount + ' · 强度 ×' + route.scale.toFixed(2) +
-      ' · 奖励 ' + (route.reward + (s.talent.id === "treasury" ? 12 : 0)) + ' 金币</small></button>').join("");
+    $("route-choices").innerHTML = s.routeChoices
+      .map(
+        (route) =>
+          '<button class="route-choice" data-route="' +
+          route.id +
+          '"><strong>第 ' +
+          route.depth +
+          " 步 · " +
+          route.name +
+          "</strong><span>" +
+          route.description +
+          "</span><small>" +
+          routeText(route) +
+          "</small></button>",
+      )
+      .join("");
+  }
+
+  function drawGrowth() {
+    const s = game.state,
+      augment = s.phase === "augment",
+      node = s.phase === "node";
+    $("growth-panel").hidden = !augment && !node;
+    $("growth-title").textContent = augment ? "随机天赋 · 三选一" : s.route.name;
+    $("growth-help").textContent = augment
+      ? "选择一项本局永久生效的天赋。已有天赋会叠加，选择后继续远征。"
+      : s.route.description + " 每个节点仅可选择一项。";
+    const choices = augment ? s.augmentChoices : s.route.options || [];
+    $("growth-choices").innerHTML = choices
+      .map(
+        (option) =>
+          '<button class="growth-choice" ' +
+          (!augment && !game.canResolveNode(option.id) ? "disabled " : "") +
+          "data-" +
+          (augment ? "augment" : "node") +
+          '="' +
+          option.id +
+          '"><strong>' +
+          (option.name || option.label) +
+          "</strong><span>" +
+          option.description +
+          "</span>" +
+          (option.type ? "<span>" + identity(FrostGame.definitions[option.type]) + "</span>" : "") +
+          (option.price ? "<small>支付 " + option.price + " 金币</small>" : "") +
+          (option.fortCost ? "<small>支付 " + option.fortCost + " 要塞耐久 · 耐久需大于代价</small>" : "") +
+          "</button>",
+      )
+      .join("");
+    const html = (team) =>
+      (s.bonds[team] || [])
+        .map((bond) => {
+          const next = bond.tiers.find((tier) => tier.count > bond.count);
+          return (
+            '<span class="bond-chip ' +
+            (bond.active ? "active" : "") +
+            '" title="' +
+            bond.tiers.map((tier) => tier.count + "种：" + effectText(tier.effect)).join(" / ") +
+            '"><b>' +
+            bond.name +
+            " " +
+            bond.count +
+            (next ? " / " + next.count : " · 满档") +
+            "</b><small>" +
+            (bond.active ? effectText(bond.effect) : "未激活") +
+            "</small></span>"
+          );
+        })
+        .join("") || '<span class="bond-empty">暂无羁绊</span>';
+    $("bond-list").innerHTML = html("ally");
+    $("enemy-bonds").innerHTML = html("enemy");
+    const active = new Set(game.activeRoster().map((unit) => unit.uid)),
+      hasCap = s.talents.some((t) => t.effect.eliteCap);
+    $("elite-roster").hidden = !hasCap;
+    $("elite-roster").innerHTML =
+      "<span>征召令 · 精英出战名额有限，先撤下再换入</span>" +
+      s.roster
+        .filter((unit) => FrostGame.definitions[unit.type].elite)
+        .map(
+          (unit) =>
+            '<button data-reserve="' +
+            unit.uid +
+            '" ' +
+            (s.phase !== "prep" ? "disabled " : "") +
+            'aria-pressed="' +
+            active.has(unit.uid) +
+            '">' +
+            FrostGame.definitions[unit.type].name +
+            " · " +
+            (active.has(unit.uid) ? "出战" : "预备") +
+            "</button>",
+        )
+        .join("");
+    $("chosen-talents").innerHTML = s.talents
+      .map(
+        (t) =>
+          '<details class="talent-detail"><summary>' +
+          t.name +
+          "</summary><p>" +
+          t.description +
+          "</p></details>",
+      )
+      .join("");
   }
 
   function render() {
     const s = game.state, wave = game.preview(), n = String(s.wave).padStart(2,"0");
-    drawRoutes();
+    drawRoutes(); drawGrowth(); drawArmory();
     $("wave").textContent = n; $("wave-tag").textContent = n; $("gold").textContent = s.gold; $("hp").textContent = s.fortHp;
     $("phase").innerHTML = "<b></b>"+phaseNames[s.phase]; $("phase").classList.toggle("fighting",s.phase === "battle" || s.phase === "lost");
-    $("talent-icon").innerHTML = icon(s.talent.icon || talentIcons[s.talent.id] || "spark");
-    $("talent-name").textContent = s.talent.name; $("talent-desc").textContent = s.talent.description;
-    $("enemy-name").textContent = wave.name; $("enemy-desc").textContent = wave.description; $("enemy-count").textContent = wave.count+" 敌军";
+    $("talent-icon").innerHTML = icon(s.talent?.icon || "spark");
+    $("talent-name").textContent = s.talent?.name || "等待选择"; $("talent-desc").textContent = s.talent?.description || "开局随机三选一，攻坚后再次选择。";
+    $("enemy-name").textContent = wave.name; $("enemy-desc").textContent = wave.description; $("enemy-count").textContent = wave.count ? wave.count+" 敌军" : "功能节点";
     $("enemy-roster").innerHTML = wave.enemies.map(e=>'<span class="enemy-chip">'+icon("skull")+e.name+' ×'+e.count+'</span>').join("");
     $("units").innerHTML = s.roster.map(rosterCard).join("") || '<p class="empty-roster">名册已空。去军需商店招募部队，否则这一波无人可派。</p>';
     $("store").innerHTML = s.offers.map(offerCard).join("");
     $("reroll-shop").innerHTML = icon("reset") + "刷新商店 · " + FrostGame.REROLL_COST + " 金币";
     $("reroll-shop").disabled = s.phase !== "prep" || s.gold < FrostGame.REROLL_COST;
     $("shop-status").textContent = "第 " + s.wave + " 回合 · 累计刷新 " + s.shopRefreshes + " 次";
-    const actions = {prep:["swords",s.roster.length ? "开始战斗" : "没有可用部队"], battle:["spinner","自动交战中"],result:["flag","选择下一条路线"],won:["reset","再启战役"],lost:["reset","重新挑战"]};
+    const actions = {augment:["spark","请在上方选择天赋"],node:["compass","请在上方处理节点"],prep:["swords",s.roster.length ? "开始战斗" : "没有可用部队"], battle:["spinner","自动交战中"],result:["flag","选择下一条路线"],won:["reset","再启战役"],lost:["reset","重新挑战"]};
     $("primary").innerHTML = icon(actions[s.phase][0])+actions[s.phase][1];
-    $("primary").disabled = s.phase === "battle" || (s.phase === "prep" && !s.roster.length);
+    $("primary").disabled = ["battle","augment","node"].includes(s.phase) || (s.phase === "prep" && !game.activeRoster().length);
     const result = s.result;
     $("outcome").hidden = !result;
     if (result) {
-      const title = s.phase === "won" ? "北境守住了" : s.phase === "lost" ? "要塞失守" : result.victory ? "敌军已击退" : "防线遭到突破";
-      $("outcome").innerHTML = icon(s.phase === "lost" ? "skull" : "shield")+'<h3>'+title+'</h3><p>击败 '+result.kills+' 敌军 · 金币 +'+result.reward+'</p>'+
+      const title = result.node ? result.message : s.phase === "won" ? "北境守住了" : s.phase === "lost" ? "要塞失守" : result.victory ? "敌军已击退" : "防线遭到突破";
+      $("outcome").innerHTML = icon(s.phase === "lost" ? "skull" : "shield")+'<h3>'+title+'</h3><p>'+(result.node?'节点处理完毕，可选择下一条路线。':'击败 '+result.kills+' 敌军 · 金币 +'+result.reward)+'</p>'+
         (result.damage ? '<p>漏敌 '+result.leaks+' · 要塞耐久 −'+result.damage+'</p>' : "")+
-        '<p>存活 '+result.survivors+' 个单位 · 阵亡 '+s.fallen+'</p>';
+        '<p>存活 '+result.survivors+' 个单位 · 阵亡 '+s.fallen+'</p>'+
+        (result.loot?.length?'<p>获得装备 · '+result.loot.map(id=>FrostGame.equipment.find(item=>item.id===id).name).join('、')+'</p>':'')+
+        (result.equipmentGold?'<p>装备额外金币 +'+result.equipmentGold+'</p>':'');
     }
     field.update(s); drawPanel(); drawConsole();
   }
@@ -374,15 +588,36 @@
     sound("pick");
     drawConsole(true);
   });
+  $("armory").addEventListener("click", event => {
+    const equipButton = event.target.closest("[data-equip]");
+    const unequipButton = event.target.closest("[data-unequip]");
+    if (equipButton) {
+      if (!game.equip(equipButton.dataset.equip,$("gear-owner").value)) toast("穿戴失败，请检查阶段、装备数量或同名装备。");
+      render();
+    } else if (unequipButton) {
+      game.unequip(unequipButton.dataset.unequip); render();
+    }
+  });
   $("store").addEventListener("click",e=>{
     const btn = e.target.closest("[data-offer]");
     if (!btn) return;
     const index = Number(btn.dataset.offer);
     const offer = game.state.offers[index];
     if (!offer || !game.buy(index)) { notify("金币不足，或这件已经售出。"); return; }
-    const label = offer.kind === "troop" ? FrostGame.definitions[offer.type].name + " 已加入名册。" :
+    const label = offer.kind === "equipment" ? "装备已收进仓库。" : offer.kind === "troop" ? FrostGame.definitions[offer.type].name + " 已加入名册。" :
       offer.kind === "tech" ? "科技已升级。" : "补给已发放。";
     sound("buy"); render(); toast(label);
+  });
+  $("growth-choices").addEventListener("click", event => {
+    const button=event.target.closest("[data-augment],[data-node]");
+    if(!button) return;
+    const ok=button.dataset.augment?game.chooseAugment(button.dataset.augment):game.resolveNode(button.dataset.node);
+    if(ok) { sound("pick"); render(); }
+  });
+  $("elite-roster").addEventListener("click", event => {
+    const button=event.target.closest("[data-reserve]");
+    if(button && !game.toggleReserve(button.dataset.reserve)) toast("请先撤下一名精英再换入。");
+    render();
   });
   $("route-choices").addEventListener("click", event => {
     const button = event.target.closest("[data-route]");
@@ -419,7 +654,7 @@
     $("sound").title = audioEnabled ? "关闭音效" : "开启音效"; $("sound").setAttribute("aria-label",$("sound").title); sound("pick");
   };
   $("guide").onclick = ()=>openDialog("作战手册",
-    '<h3>守住霜牙隘口</h3><p>你会带着一项随机天赋、60 金币、5 名普通部队和精英兵种战争修女开始战役。远征共 15 步，战斗结束后从三条随机路线中选择下一步。第 5、10、15 步是大量敌军与精英组成的攻坚关。怪物强度随深度提高，完成第 15 步且要塞尚存即可获胜。</p>'+
+    '<h3>守住霜牙隘口</h3><p>你会带着一次随机天赋三选一、60 金币、5 名普通部队和精英兵种战争修女开始战役。开局与第 5、10 步攻坚后各选择一项天赋。羁绊按不同兵种计数，双方独立生效，效果仅给予对应职业或阵营。营地、军营和事件可恢复或交易，危险战斗奖励更高。远征共 15 步，战斗结束后从三条随机路线中选择下一步。第 5、10、15 步是大量敌军与精英组成的攻坚关。怪物强度随深度提高，完成第 15 步且要塞尚存即可获胜。</p>'+
     '<h3>阵亡与补给</h3><p>每个单位都是独立个体：阵亡就永久移除（包括精英兵种），战斗结束后不会复活，血量和法力也不会自动回满。想保住老兵，就得在商店里买补给，或者用牧师的法力续航。</p>'+
     '<h3>商店与科技</h3><p>每回合进入备战时免费刷新一次，备战时可花费 10 金币再次刷新。每批固定提供 3 种随机兵种，另有最多 2 件科技或补给。普通与精英兵种均可重复招募。部队直接进名册，下一波就能上场；科技是永久增益，等级越高越贵。补给只在你有伤亡或残血时才会出现。</p>'+
     '<h3>护甲与法力</h3><p>每次伤害先取整，再扣除目标护甲，单段至少造成 1 点伤害。法力在战斗中恢复，并在各波之间保留。精英主动技能满足目标、法力和冷却条件时自动释放。</p>'+
@@ -431,7 +666,7 @@
     }).join("")+
     '<p>战争修女每次命中额外获得法力。悬停在战场上的增益图标，可查看效果与剩余时间。</p>'+
     '<h3>战场指挥</h3><p>左键点选单位，按住左键拖拽可框选多个单位；右键点地面让选中单位走过去，右键点敌军让它们集火。面板右侧的移动／攻击／停止／撤退也能下达同样指令，快捷键为 M／A／S／R，Esc 取消选中。移动途中单位不会还手；停止会让单位原地待命，只打进入射程的敌人，直到你下达新指令；撤退则把选中单位拉回己方半场。</p>'+
-    '<h3>兵种天赋</h3>'+FrostGame.units.map(u=>'<p class="manual-unit"><b>'+u.name+'</b> <small>'+u.role+' · '+u.cost+' 金币</small><br>'+
+    '<h3>兵种天赋</h3>'+FrostGame.units.filter(u=>!u.summonOnly).map(u=>'<p class="manual-unit"><b>'+u.name+'</b> <small>'+u.role+' · '+u.cost+' 金币</small><br>'+
       '<span class="manual-stats">生命 '+u.hp+' · 攻击 '+u.attack+' · 护甲 '+(u.armor ?? 0)+' · 攻击间隔 '+u.delay.toFixed(2)+'s · 移动 '+u.speed+' · 法力 '+u.maxMana+' · 射程 '+Math.round(u.reach*1000)+'</span><br>'+
       u.talent+' · '+u.description+'</p>').join(""));
   $("reset").onclick = ()=>{

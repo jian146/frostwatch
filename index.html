@@ -42,6 +42,8 @@
       </div>
     </section>
     <section class="route-panel panel" aria-label="远征路线"><div class="panel-head"><h2>远征路线</h2><span id="route-status"></span></div><div id="route-history" class="route-history"></div><div id="route-choices" class="route-choices"></div></section>
+    <section class="panel growth-panel" id="growth-panel" hidden><div class="panel-head"><h2 id="growth-title"></h2></div><p id="growth-help"></p><div id="growth-choices" class="growth-choices"></div></section>
+    <section class="panel bond-panel"><div class="panel-head"><h2>职业与阵营羁绊</h2><span>同兵种仅计一次 · 召唤物不计数</span></div><div id="bond-list" class="bond-list"></div><div id="elite-roster" class="elite-roster"></div><details><summary>查看敌方羁绊</summary><div id="enemy-bonds" class="bond-list"></div></details></section>
     <div class="command-grid">
       <section class="panel field-panel" aria-labelledby="field-title">
         <div class="panel-head"><h2 id="field-title"><i data-icon="map"></i>前线战场</h2><span id="phase" class="phase"><b></b>备战阶段</span></div>
@@ -59,6 +61,7 @@
         <div class="intel-body">
           <div class="small-title"><i data-icon="spark"></i>指挥官天赋</div>
           <div class="talent-box"><div class="rune" id="talent-icon"></div><div><h3 id="talent-name"></h3><p id="talent-desc"></p></div></div>
+          <div id="chosen-talents"></div>
           <div class="enemy-section"><div class="small-title enemy-label"><i data-icon="target"></i>敌军预告</div>
             <div class="enemy-heading"><h3 id="enemy-name"></h3><span id="enemy-count"></span></div>
             <p id="enemy-desc"></p>
@@ -80,6 +83,7 @@
       </div>
       <div class="store" id="store"></div>
     </section>
+    <section class="panel armory-panel"><div class="panel-head"><h2>装备仓库</h2><label>穿戴单位 <select id="gear-owner" aria-label="选择穿戴单位"></select></label></div><p class="armory-help">每个单位最多穿戴 3 件不同装备，备战时可穿戴或卸下。阵亡后装备自动归还仓库。</p><div id="armory" class="armory-grid"></div></section>
     <div class="hint"><i data-icon="info"></i><span id="hint-text"></span></div>
   </main>
   <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon-button" id="close-dialog" aria-label="关闭"><i data-icon="close"></i></button></div><div id="dialog-body"></div></dialog>

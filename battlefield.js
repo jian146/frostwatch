@@ -11,10 +11,11 @@
   // 图集只留给敌方单位用，作为兜底路径。
   const modelTypes = ["guard", "archer", "priest", "mage", "knight", "gunner",
     "sorceress", "breaker", "mortar", "paladin", "archmage", "mountainking",
-    "embermage", "frostguard", "stormlancer", "grunt", "bloodshaman"];
-  const spriteAlias = { sister: "priest" };
+    "embermage", "frostguard", "stormlancer", "militia-captain", "grunt", "bloodshaman"];
+  // 复用已有造型：sister 用牧师，民兵用铁卫步兵。
+  const spriteAlias = { sister: "priest", militia: "guard" };
   // 低矮兵种在 144px 格子里只占下半部分，血条和点选热区都要按这个比例上抬。
-  const topGap = { sorceress: 0.060, breaker: 0.035, mortar: 0.209, paladin: 0.045, archmage: 0.035, mountainking: 0.134, embermage: 0.050, frostguard: 0.050, stormlancer: 0.050, grunt: 0.048, bloodshaman: 0.048, wolf: 0.34, gunner: 0.2, knight: 0.08, brute: 0.17 };
+  const topGap = { sorceress: 0.060, breaker: 0.035, mortar: 0.209, paladin: 0.045, archmage: 0.035, mountainking: 0.134, embermage: 0.050, frostguard: 0.050, stormlancer: 0.050, grunt: 0.048, bloodshaman: 0.048, wolf: 0.34, gunner: 0.2, knight: 0.08, brute: 0.17, "militia-captain": 0.045 };
   const spriteCell = 144;
   const ALLY_RING = "#6dff9c";
   const FOE_RING = "#ff6b5e";
@@ -178,10 +179,12 @@
     }
 
     function drawActor(actor, index, time) {
-      const cell = spriteOrder.indexOf(spriteAlias[actor.type] || actor.type);
+      // 造型解析优先级：数据里的 sprite（敌军复用现有造型）→ spriteAlias → 自己的 type。
+      const key = actor.sprite || spriteAlias[actor.type] || actor.type;
+      const cell = spriteOrder.indexOf(key);
       // 修女这类复用造型的兵种通过 spriteAlias 取同一个模型文件，
       // 否则 models[sister] 是 undefined，会掉进图集兜底、显示成别的单位。
-      const model = models[spriteAlias[actor.type] || actor.type];
+      const model = models[key];
       // 独立模型采用整图绘制，原有角色继续裁切旧图集，两种资源共用坐标和选择逻辑。
       const image = model || sprites;
       if (actor.hp <= 0 || !image.naturalWidth || (!model && cell < 0)) return;

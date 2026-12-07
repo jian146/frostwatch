@@ -29,6 +29,7 @@ function simulate(seed, strategy) {
   const game = FrostGame.create({ seed });
   // 固定典型桌面战场宽高比，避免 UI 尺寸变化影响纵向距离、寻敌和范围技能。
   game.setFieldAspect(0.32);
+  if (game.state.phase === "augment") game.chooseAugment(game.state.augmentChoices[0].id);
   let waves = 0;
   while (game.state.phase === "prep") {
     purchase(game, strategy);
@@ -36,6 +37,7 @@ function simulate(seed, strategy) {
     game.tick(66); // 超过 65 秒超时线，引擎仍按自己的 1/30 秒步长推演。
     if (!game.state.result) throw new Error("战斗未结算，检查模拟时长");
     waves++;
+    if (game.state.phase === "augment") game.chooseAugment(game.state.augmentChoices[0].id);
     // 模拟固定选第一条分支，避免工具绕过玩家选路状态。
     if (!game.next(game.state.routeChoices?.[0]?.id)) break;
   }
